@@ -4,4 +4,6 @@ dist/
 demo
 .vscode
 file_examples.md
+examples
+coverage
 project-visualization.html

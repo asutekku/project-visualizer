@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-import { analyzeProject } from './analyzer.js';
+import { analyzeProject, FileInfo } from './analyzer.js';
 import { buildGraph } from './graph-builder.js';
 import { generateHTML } from './html-generator.js';
 import { promises as fs } from 'node:fs';
@@ -67,7 +67,7 @@ async function main() {
     console.log(`Color scheme: ${colorScheme}`);
 
     // Analyze the project
-    const files = await analyzeProject(absolutePath, { ignoreBuildDirs });
+    const files: FileInfo[] = await analyzeProject(absolutePath, { ignoreBuildDirs });
     console.log(`Found ${files.length} files`);
 
     // Build the graph data
