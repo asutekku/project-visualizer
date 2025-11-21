@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+demo
+.vscode
+file_examples.md
+project-visualization.html
