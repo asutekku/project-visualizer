@@ -438,7 +438,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
           circularEdgeIds={circularEdgeIds}
           stateRef={stateRef}
         />
-        <FocusOnNode node={focusNode ?? selectedNode} />
+        <FocusOnNode node={focusNode} />
 
         <ControlsContainer position={"bottom-right"}>
           <ZoomControl />

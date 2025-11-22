@@ -1,10 +1,10 @@
 import { useSigma } from "@react-sigma/core";
 import { useLayoutCirclepack } from "@react-sigma/layout-circlepack";
 import { useLayoutCircular } from "@react-sigma/layout-circular";
-import { LayoutHook, LayoutWorkerHook, WorkerLayoutControl } from "@react-sigma/layout-core";
-import { useLayoutForce, useWorkerLayoutForce } from "@react-sigma/layout-force";
-import { useLayoutForceAtlas2, useWorkerLayoutForceAtlas2 } from "@react-sigma/layout-forceatlas2";
-import { useLayoutNoverlap, useWorkerLayoutNoverlap } from "@react-sigma/layout-noverlap";
+import { LayoutHook } from "@react-sigma/layout-core";
+import { useLayoutForce } from "@react-sigma/layout-force";
+import { useLayoutForceAtlas2 } from "@react-sigma/layout-forceatlas2";
+import { useLayoutNoverlap } from "@react-sigma/layout-noverlap";
 import { useLayoutRandom } from "@react-sigma/layout-random";
 import React, { useEffect, useMemo, useState } from "react";
 import { animateNodes } from "sigma/utils";
@@ -35,10 +35,6 @@ export const LayoutsControl: React.FC = () => {
       outboundAttractionDistribution: false,
     },
   });
-  const workerNoverlap = useWorkerLayoutNoverlap();
-  const workerForce = useWorkerLayoutForce();
-  const workerForceAtlas2 = useWorkerLayoutForceAtlas2();
-
   const layouts = useMemo(() => {
     return {
       circular: {
@@ -52,17 +48,14 @@ export const LayoutsControl: React.FC = () => {
       },
       noverlaps: {
         layout: layoutNoverlap,
-        worker: workerNoverlap,
       },
       forceDirected: {
         layout: layoutForce,
-        worker: workerForce,
       },
       forceAtlas: {
         layout: layoutForceAtlas2,
-        worker: workerForceAtlas2,
       },
-    } as { [key: string]: { layout: LayoutHook; worker?: LayoutWorkerHook } };
+    } as { [key: string]: { layout: LayoutHook } };
   }, [
     layoutCirclepack,
     layoutCircular,
@@ -70,9 +63,6 @@ export const LayoutsControl: React.FC = () => {
     layoutForceAtlas2,
     layoutNoverlap,
     layoutRandom,
-    workerForce,
-    workerNoverlap,
-    workerForceAtlas2,
   ]);
 
   // Apply initial layout on mount
@@ -82,7 +72,8 @@ export const LayoutsControl: React.FC = () => {
       animateNodes(sigma.getGraph(), positions(), { duration: 1000 });
       setIsInitialized(true);
     }
-  }, [isInitialized, layout, layouts, sigma]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isInitialized]);
 
   // Apply layout when user changes it
   useEffect(() => {
@@ -90,7 +81,8 @@ export const LayoutsControl: React.FC = () => {
       const { positions } = layouts[layout].layout;
       animateNodes(sigma.getGraph(), positions(), { duration: 1000 });
     }
-  }, [layout, layouts, sigma, isInitialized]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, isInitialized]);
 
   useEffect(() => {
     const close = () => {
@@ -104,7 +96,6 @@ export const LayoutsControl: React.FC = () => {
 
   return (
     <>
-      <div>{layouts[layout] && "worker" in layouts[layout] && <WorkerLayoutControl layout={layouts[layout].worker!} />}</div>
       <div>
         <div className="react-sigma-control">
           <button onClick={() => setOpened((e: boolean) => !e)}>
