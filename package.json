@@ -8,6 +8,9 @@
   },
   "scripts": {
     "build": "tsc",
+    "build:viz": "vite build",
+    "build:all": "npm run build && npm run build:viz",
+    "dev:viz": "vite",
     "start": "node dist/cli.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
@@ -15,16 +18,35 @@
   },
   "dependencies": {
     "@jest/globals": "^30.2.0",
-    "graphology": "^0.25.4",
+    "@react-sigma/core": "^5.0.4",
+    "@react-sigma/graph-search": "^5.0.4",
+    "@react-sigma/layout-circlepack": "^5.0.4",
+    "@react-sigma/layout-circular": "^5.0.4",
+    "@react-sigma/layout-core": "^5.0.4",
+    "@react-sigma/layout-force": "^5.0.4",
+    "@react-sigma/layout-forceatlas2": "^5.0.4",
+    "@react-sigma/layout-noverlap": "^5.0.4",
+    "@react-sigma/layout-random": "^5.0.4",
+    "@react-sigma/minimap": "^5.0.5",
+    "graphology": "^0.26.0",
     "graphology-layout-forceatlas2": "^0.10.1",
+    "graphology-types": "^0.24.8",
     "jest": "^30.2.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "react-sigma": "^1.2.35",
     "sigma": "^3.0.0-beta.29"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
     "@types/node": "^22.10.2",
+    "@types/react": "^19.2.6",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.1",
     "ts-jest": "^29.4.5",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vite": "^7.2.4",
+    "vite-plugin-singlefile": "^2.3.0"
   }
 }

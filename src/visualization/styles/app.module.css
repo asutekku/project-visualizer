@@ -1,0 +1,53 @@
+.app {
+  width: 100vw;
+  height: 100vh;
+  background: #1a1a1a;
+  color: #ffffff;
+  position: relative;
+  overflow: hidden;
+}
+
+.titleOverlay {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  font-size: 24px;
+  font-weight: bold;
+  color: #ffffff;
+  z-index: 1000;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.placeholder {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+}
+
+.placeholder h1 {
+  font-size: 48px;
+  margin-bottom: 20px;
+  color: #3498db;
+}
+
+.placeholder p {
+  font-size: 24px;
+  color: #2ecc71;
+  margin-bottom: 40px;
+}
+
+.stats {
+  background: rgba(0, 0, 0, 0.5);
+  padding: 20px 40px;
+  border-radius: 8px;
+  backdrop-filter: blur(10px);
+}
+
+.stats p {
+  font-size: 18px;
+  color: #ffffff;
+  margin: 10px 0;
+}

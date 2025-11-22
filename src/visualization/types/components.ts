@@ -1,0 +1,37 @@
+import { GraphData, ColorScheme, GraphNode } from './graph';
+
+export type NodeSizeMode = 'default' | 'lines' | 'references';
+
+export interface GraphState {
+  colorScheme: ColorScheme;
+  testsHidden: boolean;
+  externalNodesHidden: boolean;
+  orphansHighlighted: boolean;
+  circularDepsHighlighted: boolean;
+  selectedNode: string | null;
+  searchQuery: string;
+  legendVisible: boolean;
+  circularDepsPanelVisible: boolean;
+  externalDepsPanelVisible: boolean;
+  nodeSizeMode: NodeSizeMode;
+}
+
+export interface ControlPanelProps {
+  state: GraphState;
+  onStateChange: (updates: Partial<GraphState>) => void;
+  graphData: GraphData;
+}
+
+export interface GraphVisualizationProps {
+  graphData: GraphData;
+  state: GraphState;
+  onNodeSelect: (nodeId: string | null) => void;
+}
+
+export interface PanelProps {
+  visible: boolean;
+  onClose: () => void;
+  children: React.ReactNode;
+  title?: string;
+  className?: string;
+}

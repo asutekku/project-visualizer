@@ -76,7 +76,7 @@ async function main() {
 
     // Generate HTML visualization
     const projectName = path.basename(absolutePath);
-    const html = generateHTML(graphData, projectName, colorScheme);
+    const html = await generateHTML(graphData, projectName, colorScheme);
 
     // Write HTML to output file
     const outputPath = path.join(process.cwd(), 'project-visualization.html');
