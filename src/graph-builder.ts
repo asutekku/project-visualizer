@@ -1,5 +1,12 @@
 import { FileInfo } from './analyzer.js';
 import * as path from 'path';
+import {
+  SmartClusterConfig,
+  DEFAULT_CLUSTER_CONFIG,
+  prepareClusteringMetadata,
+  getSmartCluster,
+  ProjectType
+} from './clustering-strategies.js';
 
 export interface CircularDependency {
   cycle: string[];
@@ -279,9 +286,31 @@ function detectCircularDependencies(files: FileInfo[]): CircularDependency[] {
 /**
  * Builds a sigma.js compatible graph from file analysis data
  */
-export function buildGraph(files: FileInfo[], colorScheme: ColorScheme = 'default'): GraphData {
+export function buildGraph(
+  files: FileInfo[],
+  colorScheme: ColorScheme = 'default',
+  clusteringConfig?: Partial<SmartClusterConfig>
+): GraphData {
   const nodes: GraphData['nodes'] = [];
   const edges: GraphData['edges'] = [];
+  
+  // Merge with default config
+  const config: SmartClusterConfig = {
+    ...DEFAULT_CLUSTER_CONFIG,
+    ...clusteringConfig
+  };
+  
+  // Prepare clustering metadata (project type detection, density calculation)
+  const { projectType, densityMap } = prepareClusteringMetadata(files, config);
+  
+  // Log detected project type for debugging
+  if (config.enableFrameworkDetection && projectType.confidence > 0.7) {
+    console.log(`Detected ${projectType.framework} project (confidence: ${projectType.confidence.toFixed(2)})`);
+    if (projectType.framework === 'nextjs') {
+      if (projectType.hasAppRouter) console.log('  - App Router detected');
+      if (projectType.hasPagesRouter) console.log('  - Pages Router detected');
+    }
+  }
   
   // Create a set of all file paths for quick lookup
   const filePathSet = new Set(files.map(f => f.path));
@@ -304,7 +333,8 @@ export function buildGraph(files: FileInfo[], colorScheme: ColorScheme = 'defaul
   
   // Create nodes for project files
   for (const file of files) {
-    const cluster = getCluster(file.path);
+    // Use smart clustering instead of simple directory-based clustering
+    const cluster = getSmartCluster(file.path, file, projectType, config, densityMap);
     const color = getFileTypeColor(file.fileType, file.nextjsType, colorScheme);
     
     // Calculate node size based on multiple factors

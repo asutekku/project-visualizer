@@ -54,12 +54,15 @@ Special colors for Next.js files:
 ```bash
 # Using pnpm (recommended)
 pnpm install
+pnpm build
 
 # Using npm
 npm install
+npm build
 
 # Using yarn
 yarn install
+yarn build
 ```
 
 ## 📖 Usage
@@ -178,40 +181,6 @@ Thicker edges indicate:
 - More import statements
 - Higher usage count of imported identifiers
 
-## 🏗️ Project Structure
-
-```
-project-visualizer/
-├── src/
-│   ├── analyzer.ts       # File analysis and import extraction
-│   ├── graph-builder.ts  # Graph data structure creation
-│   ├── html-generator.ts # Visualization HTML generation
-│   └── cli.ts           # Command-line interface
-├── package.json
-├── tsconfig.json
-└── README.md
-```
-
-## 🛠️ Development
-
-### Build
-
-```bash
-pnpm run build
-```
-
-### Run in Development
-
-```bash
-pnpm run dev <project-path>
-```
-
-### Type Checking
-
-```bash
-pnpm run type-check
-```
-
 ## 📝 Output
 
 The tool generates a standalone HTML file: `project-visualization.html`
@@ -283,7 +252,3 @@ MIT License - feel free to use this tool in your projects!
 ## 📞 Support
 
 If you encounter any issues or have questions, please open an issue on GitHub.
-
----
-
-Made with ❤️ for developers who want to understand their code better

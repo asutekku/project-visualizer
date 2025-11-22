@@ -1,11 +1,12 @@
 import React, { useState, useMemo } from 'react';
-import { GraphData, ColorScheme, GraphNode } from './types/graph';
+import { GraphData, ColorScheme } from './types/graph';
 import { GraphVisualization } from './components/GraphVisualization';
 import { ControlPanel } from './components/Controls/ControlPanel';
 import { FileDetailsPanel } from './components/Panels/FileDetailsPanel';
 import { CircularDepsPanel } from './components/Panels/CircularDepsPanel';
 import { ExternalDepsPanel } from './components/Panels/ExternalDepsPanel';
 import { LegendPanel } from './components/Panels/LegendPanel';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import styles from './styles/app.module.css';
 import { GraphState } from './types/components';
 

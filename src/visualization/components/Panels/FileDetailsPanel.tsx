@@ -61,7 +61,7 @@ export const FileDetailsPanel: React.FC<FileDetailsPanelProps> = ({
           <h4 className={styles.sectionTitle}>Type</h4>
           <div className={styles.info}>
             <span className={styles.label}>File Type:</span>
-            <span className={styles.value}>{getFileTypeLabel(node.fileType)}</span>
+            <span className={styles.value}>{node.fileType ? getFileTypeLabel(node.fileType) : 'Unknown'}</span>
           </div>
           {node.nextjsType && (
             <div className={styles.info}>
@@ -97,7 +97,7 @@ export const FileDetailsPanel: React.FC<FileDetailsPanelProps> = ({
             <span className={styles.label}>Imported By:</span>
             <span className={styles.value}>{formatNumber(node.importedBy)}</span>
           </div>
-          {node.externalDependencies.length > 0 && (
+          {node.externalDependencies && node.externalDependencies.length > 0 && (
             <div className={styles.info}>
               <span className={styles.label}>External Deps:</span>
               <span className={styles.value}>{formatNumber(node.externalDependencies.length)}</span>
@@ -105,7 +105,7 @@ export const FileDetailsPanel: React.FC<FileDetailsPanelProps> = ({
           )}
         </div>
 
-        {node.externalDependencies.length > 0 && (
+        {node.externalDependencies && node.externalDependencies.length > 0 && (
           <div className={styles.section}>
             <h4 className={styles.sectionTitle}>External Dependencies</h4>
             <ul className={styles.depList}>

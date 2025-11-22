@@ -17,8 +17,21 @@ import { MultiDirectedGraph } from "graphology";
 import { GraphVisualizationProps } from "../types/components";
 import { LayoutsControl } from "./LayoutsControl";
 import EdgeLegend from "./EdgeLegend";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { getNodeColor } from "../utils/colorSchemes";
 import styles from "./GraphVisualization.module.css";
+
+// Component to track Sigma instance creation
+const SigmaInstanceTracker: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const sigma = useSigma();
+  
+  useEffect(() => {
+    return () => {
+    };
+  }, [sigma]);
+  
+  return <>{children}</>;
+};
 
 // Component to load graph data into Sigma
 const LoadGraph: React.FC<{
@@ -31,8 +44,10 @@ const LoadGraph: React.FC<{
 
     // Add nodes
     graphData.nodes.forEach((node) => {
+      // Destructure to exclude 'type' if it exists, as Sigma uses 'type' for renderer selection
+      const { type, ...nodeData } = node as any;
       graph.addNode(node.id, {
-        ...node,
+        ...nodeData,
         originalColor: node.color,
       });
     });
@@ -67,11 +82,25 @@ const FocusOnNode: React.FC<{ node: string | null; move?: boolean }> = ({
   useEffect(() => {
     if (!node) return;
     
-    sigma.getGraph().setNodeAttribute(node, "highlighted", true);
-    if (move) gotoNode(node);
+    const graph = sigma.getGraph();
+    
+    // Check if node exists before trying to access it
+    if (!graph.hasNode(node)) {
+      return;
+    }
+    
+    graph.setNodeAttribute(node, "highlighted", true);
+    if (move) {
+      try {
+        gotoNode(node);
+      } catch (error) {
+      }
+    }
 
     return () => {
-      sigma.getGraph().setNodeAttribute(node, "highlighted", false);
+      if (graph.hasNode(node)) {
+        graph.setNodeAttribute(node, "highlighted", false);
+      }
     };
   }, [node, move, sigma, gotoNode]);
 
@@ -85,11 +114,18 @@ const GraphEvents: React.FC<{
 }> = ({ onNodeSelect, hoveredStateRef }) => {
   const registerEvents = useRegisterEvents();
   const sigma = useSigma();
-  const graph = sigma.getGraph();
 
   useEffect(() => {
+    // Get graph inside effect to avoid dependency issues
+    const graph = sigma.getGraph();
+    
     const hoveredNode = (event: any) => {
       const node = event.node;
+      
+      // Check if node exists
+      if (!graph.hasNode(node)) {
+        return;
+      }
       
       // Store hovered node in external state
       hoveredStateRef.current.hoveredNode = node;
@@ -100,7 +136,9 @@ const GraphEvents: React.FC<{
       
       // Highlight neighbors
       hoveredStateRef.current.hoveredNeighbors.forEach((neighbor) => {
-        graph.setNodeAttribute(neighbor, "highlighted", true);
+        if (graph.hasNode(neighbor)) {
+          graph.setNodeAttribute(neighbor, "highlighted", true);
+        }
       });
       
       // Highlight outgoing edges (green) - dependencies
@@ -138,7 +176,13 @@ const GraphEvents: React.FC<{
 
     registerEvents({
       clickNode: (event) => {
-        onNodeSelect(event.node);
+        const node = event.node;
+        // Check if node exists before selecting
+        if (graph.hasNode(node)) {
+          onNodeSelect(node);
+        } else {
+          console.warn(`Clicked node "${node}" not found in graph`);
+        }
       },
       clickStage: () => {
         onNodeSelect(null);
@@ -146,7 +190,7 @@ const GraphEvents: React.FC<{
       enterNode: hoveredNode,
       leaveNode: unhoveredNode,
     });
-  }, [registerEvents, onNodeSelect, sigma, graph]);
+  }, [registerEvents, onNodeSelect, sigma, hoveredStateRef]);
 
   return null;
 };
@@ -164,6 +208,7 @@ const GraphStateManager: React.FC<{
 
   // Update the state ref and refresh
   useEffect(() => {
+    console.log('[DEBUG] GraphStateManager: State changed, calling sigma.refresh()');
     stateRef.current = state;
     // Refresh without reindexing the graph
     sigma.refresh({ skipIndexation: true });
@@ -182,49 +227,35 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
 }) => {
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [focusNode, setFocusNode] = useState<string | null>(null);
+  const [searchSelectedNode, setSearchSelectedNode] = useState<string | null>(null);
   
   // Create refs to hold state that reducers can access
   const stateRef = useRef(state);
   const hoveredStateRef = useRef<{ hoveredNode?: string; hoveredNeighbors?: Set<string> }>({});
   
-  // Prepare circular dependency sets for reducers
-  const circularNodeIds = useMemo(() => {
-    const ids = new Set<string>();
+  // Store circular dependency sets in refs to avoid recreating reducers
+  const circularNodeIdsRef = useRef<Set<string>>(new Set());
+  const circularEdgeIdsRef = useRef<Set<string>>(new Set());
+  
+  // Update refs when data changes
+  useEffect(() => {
+    const nodeIds = new Set<string>();
     graphData.circularDependencies.forEach((dep) => {
-      dep.cycle.forEach((nodeId) => ids.add(nodeId));
+      dep.cycle.forEach((nodeId) => nodeIds.add(nodeId));
     });
-    return ids;
-  }, [graphData.circularDependencies]);
-
-  const circularEdgeIds = useMemo(() => {
-    const ids = new Set<string>();
+    circularNodeIdsRef.current = nodeIds;
+    
+    const edgeIds = new Set<string>();
     graphData.circularDependencies.forEach((dep) => {
       for (let i = 0; i < dep.cycle.length - 1; i++) {
-        ids.add(`${dep.cycle[i]}-${dep.cycle[i + 1]}`);
+        edgeIds.add(`${dep.cycle[i]}-${dep.cycle[i + 1]}`);
       }
     });
-    return ids;
+    circularEdgeIdsRef.current = edgeIds;
   }, [graphData.circularDependencies]);
 
-  // Calculate min/max values for normalization
-  const { minLines, maxLines, minRefs, maxRefs } = useMemo(() => {
-    let minL = Infinity, maxL = 0, minR = Infinity, maxR = 0;
-    graphData.nodes.forEach(node => {
-      minL = Math.min(minL, node.lines);
-      maxL = Math.max(maxL, node.lines);
-      const refs = node.imports + node.importedBy;
-      minR = Math.min(minR, refs);
-      maxR = Math.max(maxR, refs);
-    });
-    return {
-      minLines: minL,
-      maxLines: maxL,
-      minRefs: minR,
-      maxRefs: maxR
-    };
-  }, [graphData.nodes]);
-
-  // Create stable reducer functions that read from stateRef
+  // Create COMPLETELY stable reducer functions with NO dependencies
+  // All state is read from refs to prevent recreating these functions
   const nodeReducer = useCallback((node: string, data: any) => {
     const res = { ...data };
     const currentState = stateRef.current;
@@ -297,7 +328,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
     
     // Handle circular dependency highlighting
     if (currentState.circularDepsHighlighted) {
-      if (circularNodeIds.has(node)) {
+      if (circularNodeIdsRef.current.has(node)) {
         res.color = "#e67e22";
         res.zIndex = 1;
       } else {
@@ -311,7 +342,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
     res.color = getNodeColor(data.fileType, currentState.colorScheme, data.nextjsType);
     res.zIndex = 0;
     return res;
-  }, [circularNodeIds, minLines, maxLines, minRefs, maxRefs]);
+  }, []); // NO dependencies - completely stable!
 
   const edgeReducer = useCallback((edge: string, data: any) => {
     const res = { ...data };
@@ -352,7 +383,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
     
     // Handle circular dependency highlighting
     if (currentState.circularDepsHighlighted) {
-      if (circularEdgeIds.has(edge) || data.isCircular) {
+      if (circularEdgeIdsRef.current.has(edge) || data.isCircular) {
         res.color = "#e74c3c";
         res.size = (data.size || 1) * 1.5;
       } else {
@@ -366,24 +397,41 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
     res.color = data.isCircular ? "#e74c3c" : "#666666";
     res.size = data.size || 1;
     return res;
-  }, [circularEdgeIds]);
+  }, []); // NO dependencies - completely stable!
 
   // Sync selected node with parent
   useEffect(() => {
     setSelectedNode(state.selectedNode);
   }, [state.selectedNode]);
 
+  // GraphSearch value - only for search results, NOT for clicked nodes
+  const graphSearchValue = useMemo(() => {
+    if (!searchSelectedNode) return null;
+    return { type: "nodes" as const, id: searchSelectedNode };
+  }, [searchSelectedNode]);
+
   const onFocus = useCallback((value: GraphSearchOption | null) => {
     if (value === null) setFocusNode(null);
-    else if (value.type === "nodes") setFocusNode(value.id);
-  }, []);
+    else if (value.type === "nodes") {
+      // Validate node exists before focusing
+      const nodeExists = graphData.nodes.some(node => node.id === value.id);
+      if (nodeExists) {
+        setFocusNode(value.id);
+      } else {
+        console.warn(`Focus node "${value.id}" not found in graph data`);
+      }
+    }
+  }, [graphData.nodes]);
 
   const onChange = useCallback(
     (value: GraphSearchOption | null) => {
       if (value === null) {
+        setSearchSelectedNode(null);
         setSelectedNode(null);
         onNodeSelect(null);
       } else if (value.type === "nodes") {
+        // Set both search selection and actual selection
+        setSearchSelectedNode(value.id);
         setSelectedNode(value.id);
         onNodeSelect(value.id);
       }
@@ -410,10 +458,9 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
     []
   );
 
-  return (
-    <div className={styles.container} style={{ width: '100%', height: '100vh' }}>
-      <SigmaContainer
-        settings={{
+  // Memoize settings to prevent SigmaContainer from recreating Sigma instance
+  const sigmaSettings = useMemo(() => {
+    return {
           allowInvalidContainer: false,
           renderEdgeLabels: false,
           defaultNodeColor: "#cccccc",
@@ -426,16 +473,29 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
           enableEdgeEvents: true,
           nodeReducer,
           edgeReducer,
-        }}
+          // Optimize for large graphs: make nodes scale more aggressively with zoom
+          // Using ratio^0.75 instead of sqrt (ratio^0.5) makes nodes smaller at default zoom
+          zoomToSizeRatioFunction: (ratio: number) => Math.pow(ratio, 0.75),
+          // Make sizes relative to the coordinate system for better scaling
+          itemSizesReference: "positions" as const,
+        };
+  }, [nodeReducer, edgeReducer]);
+
+  return (
+    <div className={styles.container} style={{ width: '100%', height: '100vh' }}>
+      <SigmaContainer
+        settings={sigmaSettings}
         style={{ height: "100%", width: "100%" }}
       >
-        <LoadGraph graphData={graphData} />
-        <GraphEvents onNodeSelect={onNodeSelect} hoveredStateRef={hoveredStateRef} />
+        <SigmaInstanceTracker>
+          <LoadGraph graphData={graphData} />
+          <GraphEvents onNodeSelect={onNodeSelect} hoveredStateRef={hoveredStateRef} />
+        </SigmaInstanceTracker>
         <GraphStateManager
           graphData={graphData}
           state={state}
-          circularNodeIds={circularNodeIds}
-          circularEdgeIds={circularEdgeIds}
+          circularNodeIds={circularNodeIdsRef.current}
+          circularEdgeIds={circularEdgeIdsRef.current}
           stateRef={stateRef}
         />
         <FocusOnNode node={focusNode} />
@@ -449,7 +509,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
         <ControlsContainer position={"top-right"}>
           <GraphSearch
             type="nodes"
-            value={selectedNode ? { type: "nodes", id: selectedNode } : null}
+            value={graphSearchValue}
             onFocus={onFocus}
             onChange={onChange}
             postSearchResult={postSearchResult}
