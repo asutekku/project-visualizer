@@ -16,6 +16,7 @@ export const LayoutsControl: React.FC = () => {
   const [layout, setLayout] = useState<LayoutName>("forceAtlas");
   const [opened, setOpened] = useState<boolean>(false);
   const [isInitialized, setIsInitialized] = useState<boolean>(false);
+  const [hasNormalizedPositions, setHasNormalizedPositions] = useState<boolean>(false);
   const layoutCircular = useLayoutCircular();
   const layoutCirclepack = useLayoutCirclepack();
   const layoutRandom = useLayoutRandom();
@@ -68,8 +69,44 @@ export const LayoutsControl: React.FC = () => {
   // Apply initial layout on mount
   useEffect(() => {
     if (!isInitialized) {
-      const { positions } = layouts[layout].layout;
-      animateNodes(sigma.getGraph(), positions(), { duration: 1000 });
+      // For ForceAtlas2, we need to normalize positions first
+      // Otherwise nodes with large initial coordinates get squished
+      if (layout === "forceAtlas" && !hasNormalizedPositions) {
+        console.log('[DEBUG] Normalizing positions for ForceAtlas2 with random layout first');
+        const graph = sigma.getGraph();
+        const { assign: assignRandom } = layoutRandom;
+        
+        // Use assign() to directly set positions on the graph
+        assignRandom();
+        setHasNormalizedPositions(true);
+        
+        // Now apply ForceAtlas2 after a brief delay to ensure positions are set
+        setTimeout(() => {
+          const { positions } = layouts[layout].layout;
+          const newPositions = positions();
+          
+          // DIAGNOSTIC: Log layout positions
+          const posArray = Object.entries(newPositions).slice(0, 5);
+          console.log(`[DEBUG] Initial ${layout} layout positions (after normalization):`, {
+            sampleCount: posArray.length,
+            positions: posArray.map(([id, pos]) => ({ id, x: pos.x, y: pos.y }))
+          });
+          
+          animateNodes(graph, newPositions, { duration: 1000 });
+        }, 50);
+      } else {
+        const { positions } = layouts[layout].layout;
+        const newPositions = positions();
+        
+        // DIAGNOSTIC: Log layout positions
+        const posArray = Object.entries(newPositions).slice(0, 5);
+        console.log(`[DEBUG] Initial ${layout} layout positions:`, {
+          sampleCount: posArray.length,
+          positions: posArray.map(([id, pos]) => ({ id, x: pos.x, y: pos.y }))
+        });
+        
+        animateNodes(sigma.getGraph(), newPositions, { duration: 1000 });
+      }
       setIsInitialized(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -78,8 +115,47 @@ export const LayoutsControl: React.FC = () => {
   // Apply layout when user changes it
   useEffect(() => {
     if (isInitialized) {
-      const { positions } = layouts[layout].layout;
-      animateNodes(sigma.getGraph(), positions(), { duration: 1000 });
+      const graph = sigma.getGraph();
+      
+      // When switching TO ForceAtlas2, normalize positions if needed
+      if (layout === "forceAtlas" && !hasNormalizedPositions) {
+        console.log('[DEBUG] Normalizing positions before switching to ForceAtlas2');
+        const { assign: assignRandom } = layoutRandom;
+        
+        // Use assign() to directly set positions on the graph
+        assignRandom();
+        setHasNormalizedPositions(true);
+        
+        setTimeout(() => {
+          const { positions } = layouts[layout].layout;
+          const newPositions = positions();
+          
+          const posArray = Object.entries(newPositions).slice(0, 5);
+          console.log(`[DEBUG] Switching to ${layout} layout (after normalization):`, {
+            sampleCount: posArray.length,
+            positions: posArray.map(([id, pos]) => ({ id, x: pos.x, y: pos.y }))
+          });
+          
+          animateNodes(graph, newPositions, { duration: 1000 });
+        }, 50);
+      } else {
+        const { positions } = layouts[layout].layout;
+        const newPositions = positions();
+        
+        // DIAGNOSTIC: Log layout positions when switching
+        const posArray = Object.entries(newPositions).slice(0, 5);
+        console.log(`[DEBUG] Switching to ${layout} layout:`, {
+          sampleCount: posArray.length,
+          positions: posArray.map(([id, pos]) => ({ id, x: pos.x, y: pos.y }))
+        });
+        
+        animateNodes(graph, newPositions, { duration: 1000 });
+        
+        // Mark as normalized when switching away from ForceAtlas2
+        if (layout === "random") {
+          setHasNormalizedPositions(true);
+        }
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layout, isInitialized]);

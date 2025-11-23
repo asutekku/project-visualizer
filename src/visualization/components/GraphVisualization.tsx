@@ -65,16 +65,26 @@ const LoadGraph: React.FC<{
       }
     });
 
-    // DIAGNOSTIC: Log graph statistics
-    console.log('[DEBUG] Graph loaded:', {
-      nodeCount: graph.order,
-      edgeCount: graph.size,
-      sampleNodeSizes: graph.nodes().slice(0, 5).map(n => ({
-        id: n,
-        size: graph.getNodeAttribute(n, 'size'),
-        x: graph.getNodeAttribute(n, 'x'),
-        y: graph.getNodeAttribute(n, 'y')
-      }))
+    // DIAGNOSTIC: Log initial node positions to diagnose layout issue
+    const allNodes = graph.nodes();
+    const sampleNodes = allNodes.slice(0, 10).map(n => ({
+      id: n,
+      x: graph.getNodeAttribute(n, 'x'),
+      y: graph.getNodeAttribute(n, 'y'),
+      size: graph.getNodeAttribute(n, 'size')
+    }));
+    
+    const nodesAtOrigin = allNodes.filter(n => {
+      const x = graph.getNodeAttribute(n, 'x');
+      const y = graph.getNodeAttribute(n, 'y');
+      return (x === 0 && y === 0) || x === undefined || y === undefined;
+    }).length;
+    
+    console.log('[DEBUG] Initial node positions:', {
+      totalNodes: graph.order,
+      nodesAtOrigin: nodesAtOrigin,
+      percentageAtOrigin: ((nodesAtOrigin / graph.order) * 100).toFixed(1) + '%',
+      samplePositions: sampleNodes
     });
 
     loadGraph(graph);
