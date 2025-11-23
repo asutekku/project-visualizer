@@ -4,35 +4,66 @@ import forceAtlas2 from 'graphology-layout-forceatlas2';
 function applyCircularLayout(graph: MultiDirectedGraph): void {
   const nodes = graph.nodes();
   const nodeCount = nodes.length;
-  const radius = Math.max(100, nodeCount * 10);
+  
+  // Scale radius based on node count for better spacing
+  // Small graphs: tighter circles, Large graphs: wider circles
+  const baseRadius = nodeCount < 20 ? 150 : nodeCount < 50 ? 200 : nodeCount < 100 ? 300 : 400;
+  const radius = Math.max(baseRadius, nodeCount * 5);
 
   nodes.forEach((node, index) => {
     const angle = (2 * Math.PI * index) / nodeCount;
     graph.setNodeAttribute(node, 'x', radius * Math.cos(angle));
     graph.setNodeAttribute(node, 'y', radius * Math.sin(angle));
   });
+  
+  console.log('[DEBUG] Circular layout applied:', { nodeCount, radius });
 }
 
 export function applyForceAtlas2Layout(graph: MultiDirectedGraph): void {
   // Apply initial circular layout for better starting positions
   applyCircularLayout(graph);
 
+  const nodeCount = graph.order;
+  console.log('[DEBUG] Before ForceAtlas2:', { nodeCount });
+
+  // Scale settings based on graph size for better spacing
+  // Smaller graphs need tighter spacing, larger graphs need more spread
+  const scalingRatio = nodeCount < 20 ? 20 : nodeCount < 50 ? 30 : nodeCount < 100 ? 40 : 50;
+  const gravity = nodeCount < 20 ? 2 : nodeCount < 50 ? 1.5 : 1;
+
   // Apply ForceAtlas2 layout with more iterations for better results
   const settings = forceAtlas2.inferSettings(graph);
   forceAtlas2.assign(graph, {
-    iterations: 1000, // Increased from 100 for better layout
+    iterations: 1000,
     settings: {
       ...settings,
       barnesHutOptimize: true,
       barnesHutTheta: 1,
-      scalingRatio: 50,
+      scalingRatio, // Dynamic based on graph size
       strongGravityMode: true,
-      gravity: 1,
+      gravity, // Dynamic based on graph size
       slowDown: 2,
       linLogMode: false,
       adjustSizes: true,
       outboundAttractionDistribution: false
     }
+  });
+
+  // Calculate coordinate space bounds for diagnostics
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  graph.forEachNode((node, attrs) => {
+    minX = Math.min(minX, attrs.x);
+    maxX = Math.max(maxX, attrs.x);
+    minY = Math.min(minY, attrs.y);
+    maxY = Math.max(maxY, attrs.y);
+  });
+  
+  console.log('[DEBUG] After ForceAtlas2:', {
+    coordinateSpace: {
+      width: maxX - minX,
+      height: maxY - minY
+    },
+    settings: { scalingRatio, gravity }
   });
 }
 

@@ -65,6 +65,18 @@ const LoadGraph: React.FC<{
       }
     });
 
+    // DIAGNOSTIC: Log graph statistics
+    console.log('[DEBUG] Graph loaded:', {
+      nodeCount: graph.order,
+      edgeCount: graph.size,
+      sampleNodeSizes: graph.nodes().slice(0, 5).map(n => ({
+        id: n,
+        size: graph.getNodeAttribute(n, 'size'),
+        x: graph.getNodeAttribute(n, 'x'),
+        y: graph.getNodeAttribute(n, 'y')
+      }))
+    });
+
     loadGraph(graph);
   }, [loadGraph, graphData]);
 
@@ -267,26 +279,33 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
       return res;
     }
     
+    // Scale node sizes based on graph size for better visualization
+    // Smaller graphs need smaller nodes to avoid overcrowding
+    const nodeCount = graphData.nodes.length;
+    const graphSizeScale = nodeCount < 20 ? 0.5 : nodeCount < 50 ? 0.7 : nodeCount < 100 ? 0.85 : 1.0;
+    
     // Calculate node size based on mode
     if (currentState.nodeSizeMode === 'lines') {
       // Scale by lines of code (square root scale for better differentiation)
-      const minSize = 5;
-      const maxSize = 40;
+      const minSize = 3;
+      const maxSize = 25;
       const sqrtLines = Math.sqrt(data.lines);
       // Normalize to 0-1 range assuming max ~2000 lines (sqrt(2000) ≈ 45)
       const normalized = Math.min(sqrtLines / 30, 1);
-      res.size = minSize + (maxSize - minSize) * normalized;
+      res.size = (minSize + (maxSize - minSize) * normalized) * graphSizeScale;
     } else if (currentState.nodeSizeMode === 'references') {
       // Scale by total references (square root scale)
-      const minSize = 5;
-      const maxSize = 40;
+      const minSize = 3;
+      const maxSize = 25;
       const totalRefs = data.imports + data.importedBy;
       const sqrtRefs = Math.sqrt(totalRefs);
       // Normalize to 0-1 range assuming max ~100 refs (sqrt(100) = 10)
       const normalized = Math.min(sqrtRefs / 10, 1);
-      res.size = minSize + (maxSize - minSize) * normalized;
+      res.size = (minSize + (maxSize - minSize) * normalized) * graphSizeScale;
+    } else {
+      // Use default size from data, scaled by graph size
+      res.size = (data.size || 8) * graphSizeScale;
     }
-    // else use default size from data
     
     // Dim non-related nodes when hovering (before highlighting check)
     if (hoverState.hoveredNeighbors && !hoverState.hoveredNeighbors.has(node) && hoverState.hoveredNode !== node) {
@@ -312,6 +331,30 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
         res.zIndex = 1;
         return res;
       }
+    }
+    
+    // Handle line count threshold highlighting
+    if (currentState.lineCountThresholdEnabled) {
+      if (data.lines >= currentState.lineCountThreshold) {
+        res.color = "#ff6b6b";
+        res.zIndex = 1;
+      } else {
+        res.color = "#b6b6b6";
+        res.zIndex = 0;
+      }
+      return res;
+    }
+    
+    // Handle dependency threshold highlighting
+    if (currentState.dependencyThresholdEnabled) {
+      if (data.importedBy >= currentState.dependencyThreshold) {
+        res.color = "#ffd93d";
+        res.zIndex = 1;
+      } else {
+        res.color = "#b6b6b6";
+        res.zIndex = 0;
+      }
+      return res;
     }
     
     // Handle orphan highlighting
@@ -460,6 +503,12 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
 
   // Memoize settings to prevent SigmaContainer from recreating Sigma instance
   const sigmaSettings = useMemo(() => {
+    console.log('[DEBUG] Creating Sigma settings:', {
+      nodeCount: graphData.nodes.length,
+      edgeCount: graphData.edges.length,
+      nodeSizeMode: state.nodeSizeMode
+    });
+    
     return {
           allowInvalidContainer: false,
           renderEdgeLabels: false,
@@ -473,13 +522,13 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
           enableEdgeEvents: true,
           nodeReducer,
           edgeReducer,
-          // Optimize for large graphs: make nodes scale more aggressively with zoom
-          // Using ratio^0.75 instead of sqrt (ratio^0.5) makes nodes smaller at default zoom
-          zoomToSizeRatioFunction: (ratio: number) => Math.pow(ratio, 0.75),
-          // Make sizes relative to the coordinate system for better scaling
-          itemSizesReference: "positions" as const,
+          // Use screen-based sizing (pixels) instead of position-based for consistent node sizes
+          // This prevents nodes from appearing huge when switching between layouts with different coordinate spaces
+          itemSizesReference: "screen" as const,
+          // Scale nodes with zoom - linear relationship works well with screen-based sizing
+          zoomToSizeRatioFunction: (ratio: number) => ratio,
         };
-  }, [nodeReducer, edgeReducer]);
+  }, [nodeReducer, edgeReducer, graphData.nodes.length, graphData.edges.length, state.nodeSizeMode]);
 
   return (
     <div className={styles.container} style={{ width: '100%', height: '100vh' }}>

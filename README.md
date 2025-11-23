@@ -75,6 +75,9 @@ pnpm run visualize <project-path>
 
 # Example
 pnpm run visualize ./my-nextjs-app
+
+# Show help
+pnpm run visualize --help
 ```
 
 ### With Options
@@ -86,16 +89,37 @@ pnpm run visualize <project-path> --ignore-builds
 # Use Next.js color scheme
 pnpm run visualize <project-path> --color-scheme nextjs
 
+# Custom output file
+pnpm run visualize <project-path> --output my-viz.html
+
+# Disable framework detection
+pnpm run visualize <project-path> --no-framework-detection
+
+# Adjust density threshold for clustering
+pnpm run visualize <project-path> --density-threshold 20
+
 # Combine options
-pnpm run visualize <project-path> --ignore-builds --color-scheme nextjs
+pnpm run visualize <project-path> --ignore-builds --color-scheme nextjs --density-threshold 10
 ```
 
 ### CLI Options
 
+#### General Options
 | Option | Description | Values |
 |--------|-------------|--------|
 | `--ignore-builds` | Ignore common build directories | Flag (no value) |
-| `--color-scheme` | Choose color scheme | `default`, `nextjs` |
+| `--color-scheme <scheme>` | Choose color scheme | `default`, `nextjs` |
+| `--output <file>` | Output file name | Any filename (default: `project-visualization.html`) |
+| `--help`, `-h` | Show help message | Flag (no value) |
+
+#### Smart Clustering Options
+| Option | Description | Default |
+|--------|-------------|---------|
+| `--no-framework-detection` | Disable framework-specific clustering | Enabled |
+| `--no-density-clustering` | Disable density-based clustering | Enabled |
+| `--enable-module-detection` | Enable module-based clustering (experimental) | Disabled |
+| `--enable-architectural-layers` | Enable architectural layer detection (experimental) | Disabled |
+| `--density-threshold <number>` | Files per folder before subdivision | 15 |
 
 ### Build Directories Ignored (with `--ignore-builds`)
 
@@ -136,6 +160,58 @@ Click any node to see:
 Use the search box to filter files by name
 
 ## 🔧 Configuration
+
+### Configuration File
+
+Create a `visualizer.config.js` file in your project root to set default options:
+
+```javascript
+export default {
+  colorScheme: 'nextjs',
+  ignoreBuildDirs: true,
+  clustering: {
+    enableFrameworkDetection: true,
+    enableDensityClustering: true,
+    enableModuleDetection: false,
+    enableArchitecturalLayers: false,
+    densityThreshold: 15,
+    clusteringPriority: ['framework', 'density', 'directory']
+  },
+  outputFile: 'project-visualization.html'
+};
+```
+
+CLI arguments will override config file settings. See [`visualizer.config.example.js`](visualizer.config.example.js) for a complete example with documentation.
+
+### Smart Clustering
+
+The visualizer uses intelligent clustering strategies to organize your files:
+
+#### Framework Detection (Enabled by default)
+Automatically detects your framework and groups files accordingly:
+- **Next.js**: Groups by App Router structure (pages, layouts, API routes), Pages Router, middleware
+- **React**: Groups by components, hooks, contexts, utils, services
+- **Vue**: Groups by pages, layouts, components, composables, store
+- **Angular**: Groups by modules, components, services
+- **Generic**: Falls back to directory-based clustering
+
+#### Density Clustering (Enabled by default)
+Subdivides folders with many files into semantic groups:
+- Test files → `folder/tests`
+- Type definitions → `folder/types`
+- Styles → `folder/styles`
+- Components (capitalized files) → `folder/components`
+- Hooks (files starting with `use`) → `folder/hooks`
+- Utils/helpers → `folder/utils`
+- Services/API → `folder/services`
+
+The `densityThreshold` setting (default: 15) controls when subdivision occurs.
+
+#### Module Detection (Experimental)
+Groups files by logical modules based on import patterns.
+
+#### Architectural Layers (Experimental)
+Detects and groups files by architectural layers (presentation, business logic, data).
 
 ### Path Aliases
 
@@ -242,12 +318,15 @@ MIT License - feel free to use this tool in your projects!
 
 ## 💡 Tips
 
-1. **Use `--ignore-builds`** for faster analysis on projects with build artifacts
-2. **Use Next.js color scheme** for Next.js projects to highlight framework files
-3. **Click nodes** to see detailed import usage statistics
-4. **Use search** to quickly locate specific files in large projects
-5. **Highlight orphans** to find potentially unused files
-6. **Check circular dependencies** to improve code quality
+1. **Create a config file** (`visualizer.config.js`) to set project-specific defaults
+2. **Use `--ignore-builds`** for faster analysis on projects with build artifacts
+3. **Use Next.js color scheme** for Next.js projects to highlight framework files
+4. **Adjust density threshold** (`--density-threshold`) for better clustering in large folders
+5. **Disable framework detection** (`--no-framework-detection`) for generic directory-based clustering
+6. **Click nodes** to see detailed import usage statistics
+7. **Use search** to quickly locate specific files in large projects
+8. **Highlight orphans** to find potentially unused files
+9. **Check circular dependencies** to improve code quality
 
 ## 📞 Support
 

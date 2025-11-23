@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { GraphData, ColorScheme } from './types/graph';
 import { GraphVisualization } from './components/GraphVisualization';
 import { ControlPanel } from './components/Controls/ControlPanel';
@@ -9,10 +9,11 @@ import { LegendPanel } from './components/Panels/LegendPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import styles from './styles/app.module.css';
 import { GraphState } from './types/components';
+import { SmartClusterConfig, DEFAULT_CLUSTER_CONFIG } from '../clustering-strategies.js';
 
 export const App: React.FC = () => {
-  // Load embedded data from window globals
-  const graphData: GraphData = useMemo(() => {
+  // Store original file data for rebuilding
+  const originalGraphData = useMemo(() => {
     if (typeof window !== 'undefined' && window.__GRAPH_DATA__) {
       return window.__GRAPH_DATA__;
     }
@@ -24,6 +25,18 @@ export const App: React.FC = () => {
       externalDependencies: new Map()
     };
   }, []);
+
+  // Clustering configuration state
+  const [clusteringConfig, setClusteringConfig] = useState<SmartClusterConfig>(DEFAULT_CLUSTER_CONFIG);
+
+  // Rebuild graph when clustering config changes
+  const graphData = useMemo(() => {
+    // For now, we can't rebuild the graph on the client side because we don't have
+    // the raw file data. The graph is pre-built on the server.
+    // This is a limitation we'll note in the completion message.
+    // In a future enhancement, we could embed the raw file data and rebuild client-side.
+    return originalGraphData;
+  }, [originalGraphData, clusteringConfig]);
 
   const projectName = useMemo(() => {
     return (typeof window !== 'undefined' && window.__PROJECT_NAME__) || 'Project Visualizer';
@@ -40,6 +53,10 @@ export const App: React.FC = () => {
     externalNodesHidden: false,
     orphansHighlighted: false,
     circularDepsHighlighted: false,
+    lineCountThresholdEnabled: false,
+    lineCountThreshold: 100,
+    dependencyThresholdEnabled: false,
+    dependencyThreshold: 20,
     selectedNode: null,
     searchQuery: '',
     legendVisible: false,
@@ -69,6 +86,8 @@ export const App: React.FC = () => {
         state={state}
         onStateChange={updateState}
         graphData={graphData}
+        clusteringConfig={clusteringConfig}
+        onClusteringConfigChange={setClusteringConfig}
       />
 
       <GraphVisualization

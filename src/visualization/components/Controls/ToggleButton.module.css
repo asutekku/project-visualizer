@@ -3,10 +3,23 @@
   align-items: center;
   gap: 0.5rem;
   transition: all 0.2s ease;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+.toggleButton:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
 }
 
 .toggleButton.active {
-  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+  background: rgba(33, 150, 243, 0.2) !important;
+  border-color: #2196f3 !important;
+  box-shadow: 0 0 0 1px rgba(33, 150, 243, 0.3);
+}
+
+.toggleButton.active:hover {
+  background: rgba(33, 150, 243, 0.3) !important;
 }
 
 .icon {

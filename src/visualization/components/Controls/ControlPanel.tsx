@@ -4,12 +4,15 @@ import { ColorSchemeSelector } from './ColorSchemeSelector';
 import { NodeSizeSelector } from './NodeSizeSelector';
 import { SearchInput } from './SearchInput';
 import { ToggleButton } from './ToggleButton';
+import { ThresholdInput } from './ThresholdInput';
 import styles from './ControlPanel.module.css';
 
 export const ControlPanel: React.FC<ControlPanelProps> = ({
   state,
   onStateChange,
-  graphData
+  graphData,
+  clusteringConfig,
+  onClusteringConfigChange
 }) => {
   const handleToggle = (key: keyof typeof state) => {
     onStateChange({ [key]: !state[key] });
@@ -67,7 +70,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
           <ToggleButton
             active={state.orphansHighlighted}
             label="Orphans"
-            icon="🔴"
+            icon="🏝️"
             onClick={() => handleToggle('orphansHighlighted')}
             size="small"
           />
@@ -77,6 +80,31 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             icon="🔄"
             onClick={() => handleToggle('circularDepsHighlighted')}
             size="small"
+          />
+        </div>
+        
+        <div className={styles.thresholdGroup}>
+          <ThresholdInput
+            label="Line Count"
+            icon="📏"
+            value={state.lineCountThreshold}
+            enabled={state.lineCountThresholdEnabled}
+            onValueChange={(lineCountThreshold) => onStateChange({ lineCountThreshold })}
+            onEnabledChange={(lineCountThresholdEnabled) => onStateChange({ lineCountThresholdEnabled })}
+            min={10}
+            max={1000}
+            step={10}
+          />
+          <ThresholdInput
+            label="Dependencies"
+            icon="🔗"
+            value={state.dependencyThreshold}
+            enabled={state.dependencyThresholdEnabled}
+            onValueChange={(dependencyThreshold) => onStateChange({ dependencyThreshold })}
+            onEnabledChange={(dependencyThresholdEnabled) => onStateChange({ dependencyThresholdEnabled })}
+            min={1}
+            max={100}
+            step={1}
           />
         </div>
       </div>

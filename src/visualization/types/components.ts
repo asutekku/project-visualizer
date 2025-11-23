@@ -1,4 +1,5 @@
 import { GraphData, ColorScheme, GraphNode } from './graph';
+import { SmartClusterConfig } from '../../clustering-strategies.js';
 
 export type NodeSizeMode = 'default' | 'lines' | 'references';
 
@@ -8,6 +9,10 @@ export interface GraphState {
   externalNodesHidden: boolean;
   orphansHighlighted: boolean;
   circularDepsHighlighted: boolean;
+  lineCountThresholdEnabled: boolean;
+  lineCountThreshold: number;
+  dependencyThresholdEnabled: boolean;
+  dependencyThreshold: number;
   selectedNode: string | null;
   searchQuery: string;
   legendVisible: boolean;
@@ -20,6 +25,8 @@ export interface ControlPanelProps {
   state: GraphState;
   onStateChange: (updates: Partial<GraphState>) => void;
   graphData: GraphData;
+  clusteringConfig: SmartClusterConfig;
+  onClusteringConfigChange: (config: SmartClusterConfig) => void;
 }
 
 export interface GraphVisualizationProps {
