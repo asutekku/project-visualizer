@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ControlPanelProps } from '../../types/components';
 import { ColorSchemeSelector } from './ColorSchemeSelector';
 import { NodeSizeSelector } from './NodeSizeSelector';
 import { SearchInput } from './SearchInput';
 import { ToggleButton } from './ToggleButton';
 import { ThresholdInput } from './ThresholdInput';
+import { Select } from '../UI/Select';
 import styles from './ControlPanel.module.css';
 
 export const ControlPanel: React.FC<ControlPanelProps> = ({
@@ -17,6 +18,26 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
   const handleToggle = (key: keyof typeof state) => {
     onStateChange({ [key]: !state[key] });
   };
+
+  // Extract workspace info and packages from the first node that has it
+  const workspaceInfo = useMemo(() => {
+    const nodeWithWorkspace = graphData.nodes.find(node => node.workspace);
+    return nodeWithWorkspace?.workspace;
+  }, [graphData.nodes]);
+
+  // Get unique packages from all nodes
+  const availablePackages = useMemo(() => {
+    const packages = new Set<string>();
+    graphData.nodes.forEach(node => {
+      if (node.package) {
+        packages.add(node.package);
+      }
+    });
+    return Array.from(packages).sort();
+  }, [graphData.nodes]);
+
+  // Only show package filter if workspace is detected and has packages
+  const showPackageFilter = workspaceInfo && availablePackages.length > 0;
 
   return (
     <div className={styles.controlPanel}>
@@ -44,6 +65,28 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
         />
       </div>
 
+      {showPackageFilter && (
+        <div className={styles.section}>
+          <h3 className={styles.sectionTitle}>Monorepo</h3>
+          <Select
+            value={state.selectedPackage || ''}
+            onChange={(value) => onStateChange({ selectedPackage: value || null })}
+            options={[
+              { value: '', label: `All Packages (${availablePackages.length})` },
+              ...availablePackages.map(pkg => ({
+                value: pkg,
+                label: pkg
+              }))
+            ]}
+          />
+          {state.selectedPackage && (
+            <div style={{ marginTop: '8px', fontSize: '0.85em', color: '#666' }}>
+              Showing: {graphData.nodes.filter(n => n.package === state.selectedPackage).length} files
+            </div>
+          )}
+        </div>
+      )}
+
       <div className={styles.section}>
         <h3 className={styles.sectionTitle}>Visibility</h3>
         <div className={styles.buttonGroup}>
@@ -62,6 +105,22 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             onClick={() => handleToggle('externalNodesHidden')}
             size="small"
             tooltip="Hide external dependencies (node_modules) from the visualization"
+          />
+          <ToggleButton
+            active={state.backendOnlyMode}
+            label="Backend Only"
+            icon="🖥️"
+            onClick={() => handleToggle('backendOnlyMode')}
+            size="small"
+            tooltip="Show only Node.js backend files (Express, NestJS, Fastify)"
+          />
+          <ToggleButton
+            active={state.apiRoutesOnlyMode}
+            label="API Routes Only"
+            icon="🔌"
+            onClick={() => handleToggle('apiRoutesOnlyMode')}
+            size="small"
+            tooltip="Show only files with HTTP methods (API routes)"
           />
         </div>
       </div>

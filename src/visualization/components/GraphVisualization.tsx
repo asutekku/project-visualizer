@@ -289,6 +289,24 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
       return res;
     }
     
+    // Handle package filter - show only nodes from selected package
+    if (currentState.selectedPackage && data.package !== currentState.selectedPackage) {
+      res.hidden = true;
+      return res;
+    }
+    
+    // Handle backend-only mode - show only Node.js framework files
+    if (currentState.backendOnlyMode && !data.nodeFramework) {
+      res.hidden = true;
+      return res;
+    }
+    
+    // Handle API routes only mode - show only files with HTTP methods
+    if (currentState.apiRoutesOnlyMode && (!data.httpMethods || data.httpMethods.length === 0)) {
+      res.hidden = true;
+      return res;
+    }
+    
     // Scale node sizes based on graph size for better visualization
     // Smaller graphs need smaller nodes to avoid overcrowding
     const nodeCount = graphData.nodes.length;

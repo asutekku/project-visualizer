@@ -1,5 +1,6 @@
 import { promises as fs } from 'fs';
 import * as path from 'path';
+import { minimatch } from 'minimatch';
 
 interface PathMapping {
   prefix: string;
@@ -23,6 +24,858 @@ export interface FileInfo {
   importUsage: Map<string, number>; // File path -> total usage count of imports from that file
   fileType: 'typescript' | 'javascript' | 'typescript-react' | 'javascript-react' | 'test' | 'types' | 'style' | 'config' | 'asset' | 'external';
   nextjsType?: 'page' | 'layout' | 'template' | 'loading' | 'error' | 'not-found' | 'route' | 'middleware' | 'config' | 'api' | 'app-special' | 'pages-special';
+  componentType?: 'client' | 'server' | 'shared';
+  serverActions?: string[];
+  nodeFramework?: 'express' | 'nestjs' | 'fastify';
+  moduleSystem?: 'commonjs' | 'esm' | 'mixed';
+  routeGroup?: string;
+  dynamicSegments?: Array<{ name: string; type: 'single' | 'catch-all' | 'optional-catch-all' }>;
+  parallelRoute?: string;
+  interceptingRoute?: { type: 'same-level' | 'one-up' | 'two-up' | 'root'; target?: string };
+  httpMethods?: string[];
+  dynamicImports?: { count: number; modules: string[] };
+  workspace?: { type: 'pnpm' | 'npm' | 'yarn' | 'lerna' | 'turborepo' | 'nx'; packages?: string[]; resolvedPackages?: string[] };
+  package?: string; // Which monorepo package this file belongs to
+  isSharedLibrary?: boolean;
+  importedByPackages?: string[];
+  environmentVariables?: { variables: string[]; count: number };
+  middleware?: { type: 'nextjs' | 'express' | 'nestjs'; middlewares: string[] };
+}
+
+/**
+ * Detects React component type based on 'use client' or 'use server' directives
+ * Checks the first few lines of the file (before imports) for directives
+ */
+export function detectReactComponentType(content: string): 'client' | 'server' | 'shared' | null {
+  // Remove comments first
+  const cleanContent = content
+    .replace(/\/\/.*$/gm, '') // Remove single-line comments
+    .replace(/\/\*[\s\S]*?\*\//g, ''); // Remove multi-line comments
+
+  // Get first 10 lines to check for directives (before imports typically)
+  const lines = cleanContent.split('\n').slice(0, 10);
+  const firstLines = lines.join('\n');
+
+  // Check for 'use client' directive at file level
+  if (/['"]use client['"]/.test(firstLines)) {
+    return 'client';
+  }
+
+  // Check for 'use server' directive at file level
+  if (/['"]use server['"]/.test(firstLines)) {
+    return 'server';
+  }
+
+  // If no directive found, it's a shared component (can run on both)
+  // Return null to indicate no specific directive
+  return null;
+}
+
+/**
+ * Detects server actions in the file content
+ * Looks for 'use server' directives inside function bodies and async function exports
+ */
+export function detectServerActions(content: string): string[] {
+  const serverActions: string[] = [];
+
+  // Remove comments first
+  const cleanContent = content
+    .replace(/\/\/.*$/gm, '') // Remove single-line comments
+    .replace(/\/\*[\s\S]*?\*\//g, ''); // Remove multi-line comments
+
+  // Pattern 1: export async function with 'use server' inside
+  // Matches: export async function actionName() { 'use server' ... }
+  const exportAsyncRegex = /export\s+async\s+function\s+(\w+)\s*\([^)]*\)\s*\{[^}]*['"]use server['"]/g;
+  let match: RegExpExecArray | null;
+  while ((match = exportAsyncRegex.exec(cleanContent)) !== null) {
+    serverActions.push(match[1]);
+  }
+
+  // Pattern 2: async function with 'use server' (not exported directly)
+  // Matches: async function actionName() { 'use server' ... }
+  const asyncRegex = /(?:^|\s)async\s+function\s+(\w+)\s*\([^)]*\)\s*\{[^}]*['"]use server['"]/g;
+  while ((match = asyncRegex.exec(cleanContent)) !== null) {
+    const actionName = match[1];
+    // Avoid duplicates from export async function
+    if (!serverActions.includes(actionName)) {
+      serverActions.push(actionName);
+    }
+  }
+
+  // Pattern 3: const/let/var with arrow function and 'use server'
+  // Matches: export const action = async () => { 'use server' ... }
+  const arrowRegex = /(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*async\s*\([^)]*\)\s*=>\s*\{[^}]*['"]use server['"]/g;
+  while ((match = arrowRegex.exec(cleanContent)) !== null) {
+    serverActions.push(match[1]);
+  }
+
+  return serverActions;
+}
+
+/**
+ * Detects Node.js framework being used in the file
+ * Checks for Express.js, NestJS, and Fastify patterns
+ */
+export function detectNodeFramework(content: string): 'express' | 'nestjs' | 'fastify' | null {
+  // Remove comments first
+  const cleanContent = content
+    .replace(/\/\/.*$/gm, '') // Remove single-line comments
+    .replace(/\/\*[\s\S]*?\*\//g, ''); // Remove multi-line comments
+
+  // Check for NestJS decorators (highest priority as they're most specific)
+  const nestjsPatterns = [
+    /@Controller\s*\(/,
+    /@Injectable\s*\(/,
+    /@Module\s*\(/,
+    /@Get\s*\(/,
+    /@Post\s*\(/,
+    /@Put\s*\(/,
+    /@Delete\s*\(/,
+    /@Patch\s*\(/,
+  ];
+  if (nestjsPatterns.some(pattern => pattern.test(cleanContent))) {
+    return 'nestjs';
+  }
+
+  // Check if file imports from React/Next.js (to avoid false positives)
+  const hasReactImports = /from\s+['"]react['"]/.test(cleanContent) ||
+    /from\s+['"]next\//.test(cleanContent) ||
+    /from\s+['"]react-/.test(cleanContent);
+
+  // Check for Fastify patterns - prioritize strong evidence first
+  const strongFastifyPatterns = [
+    /from\s+['"]fastify['"]/,
+    /require\s*\(\s*['"]fastify['"]\s*\)/,
+    /fastify\s*\(\s*\)/,
+    /fastify\./,
+  ];
+
+  if (strongFastifyPatterns.some(pattern => pattern.test(cleanContent))) {
+    return 'fastify';
+  }
+
+  // Only check for .register() if NOT a React file (to avoid React Hook Form false positives)
+  if (!hasReactImports) {
+    const registerPatterns = [
+      /fastify\.register\s*\(/,
+      /app\.register\s*\(/,
+      /server\.register\s*\(/,
+    ];
+    if (registerPatterns.some(pattern => pattern.test(cleanContent))) {
+      return 'fastify';
+    }
+  }
+
+  // Check if file imports from Next.js (to avoid false positives)
+  const hasNextJsImports = /from\s+['"]next\//.test(cleanContent);
+
+  // If it's a Next.js file, require stronger Express evidence
+  if (hasNextJsImports) {
+    // Only match if we see actual express imports or very specific patterns
+    const strongExpressPatterns = [
+      /from\s+['"]express['"]/,
+      /require\s*\(\s*['"]express['"]\s*\)/,
+      /express\s*\(\s*\)/,
+    ];
+    if (strongExpressPatterns.some(pattern => pattern.test(cleanContent))) {
+      return 'express';
+    }
+  } else {
+    // For non-Next.js files, use broader patterns
+    const expressPatterns = [
+      /express\s*\(\s*\)/,
+      /app\.get\s*\(/,
+      /app\.post\s*\(/,
+      /app\.put\s*\(/,
+      /app\.delete\s*\(/,
+      /app\.patch\s*\(/,
+      /app\.use\s*\(/,
+      /express\.Router\s*\(\s*\)/,  // More specific - requires express. prefix
+      /new\s+Router\s*\(/,           // More specific - requires new keyword
+      /from\s+['"]express['"]/,
+      /require\s*\(\s*['"]express['"]\s*\)/,
+    ];
+    if (expressPatterns.some(pattern => pattern.test(cleanContent))) {
+      return 'express';
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Detects the module system being used in the file
+ * Checks for CommonJS (require/module.exports) vs ES Modules (import/export)
+ */
+export function detectModuleSystem(content: string): 'commonjs' | 'esm' | 'mixed' | null {
+  // Remove comments first
+  const cleanContent = content
+    .replace(/\/\/.*$/gm, '') // Remove single-line comments
+    .replace(/\/\*[\s\S]*?\*\//g, ''); // Remove multi-line comments
+
+  // Check for CommonJS patterns
+  const hasCommonJS = /(?:^|\s)(?:require\s*\(|module\.exports|exports\.)/.test(cleanContent);
+
+  // Check for ES Module patterns
+  const hasESM = /(?:^|\s)(?:import\s+|export\s+)/.test(cleanContent);
+
+  if (hasCommonJS && hasESM) {
+    return 'mixed';
+  } else if (hasESM) {
+    return 'esm';
+  } else if (hasCommonJS) {
+    return 'commonjs';
+  }
+
+  return null;
+}
+
+/**
+ * Detects route groups in Next.js App Router paths
+ * Route groups are directories with parentheses: (name)
+ * Examples: (auth), (marketing), (dashboard)
+ * They organize routes without affecting the URL structure
+ *
+ * @param filePath - The file path to analyze
+ * @returns The route group name (without parentheses) or null if not in a route group
+ */
+export function detectRouteGroup(filePath: string): string | null {
+  // Normalize path separators to forward slashes
+  const normalizedPath = filePath.replace(/\\/g, '/');
+
+  // Match route group pattern: (groupName)
+  // Look for directories wrapped in parentheses
+  const routeGroupRegex = /\/\(([^)]+)\)\//g;
+  const matches = [...normalizedPath.matchAll(routeGroupRegex)];
+
+  if (matches.length > 0) {
+    // Return the last (most specific) route group if multiple exist
+    return matches[matches.length - 1][1];
+  }
+
+  return null;
+}
+
+/**
+ * Detects dynamic route segments in Next.js paths
+ * Supports:
+ * - Single dynamic segments: [slug]
+ * - Catch-all segments: [...slug]
+ * - Optional catch-all segments: [[...slug]]
+ *
+ * @param filePath - The file path to analyze
+ * @returns Array of dynamic segment information
+ */
+export function detectDynamicSegments(filePath: string): Array<{ name: string; type: 'single' | 'catch-all' | 'optional-catch-all' }> {
+  const segments: Array<{ name: string; type: 'single' | 'catch-all' | 'optional-catch-all' }> = [];
+
+  // Normalize path separators to forward slashes
+  const normalizedPath = filePath.replace(/\\/g, '/');
+
+  // Split path into segments
+  const pathSegments = normalizedPath.split('/');
+
+  for (const segment of pathSegments) {
+    // Optional catch-all: [[...slug]]
+    const optionalCatchAllMatch = segment.match(/^\[\[\.\.\.([^\]]+)\]\]$/);
+    if (optionalCatchAllMatch) {
+      segments.push({
+        name: optionalCatchAllMatch[1],
+        type: 'optional-catch-all'
+      });
+      continue;
+    }
+
+    // Catch-all: [...slug]
+    const catchAllMatch = segment.match(/^\[\.\.\.([^\]]+)\]$/);
+    if (catchAllMatch) {
+      segments.push({
+        name: catchAllMatch[1],
+        type: 'catch-all'
+      });
+      continue;
+    }
+
+    // Single dynamic segment: [slug]
+    const singleMatch = segment.match(/^\[([^\]]+)\]$/);
+    if (singleMatch) {
+      segments.push({
+        name: singleMatch[1],
+        type: 'single'
+      });
+    }
+  }
+
+  return segments;
+}
+
+/**
+ * Detects parallel routes in Next.js App Router
+ * Parallel routes are marked with @name (e.g., @modal, @sidebar)
+ * They allow rendering multiple pages in the same layout simultaneously
+ *
+ * @param filePath - The file path to analyze
+ * @returns The parallel route slot name (without @) or null
+ */
+export function detectParallelRoute(filePath: string): string | null {
+  // Normalize path separators to forward slashes
+  const normalizedPath = filePath.replace(/\\/g, '/');
+
+  // Match parallel route pattern: @slotName
+  // Look for directories starting with @
+  const parallelRouteRegex = /\/@([^/]+)\//g;
+  const matches = [...normalizedPath.matchAll(parallelRouteRegex)];
+
+  if (matches.length > 0) {
+    // Return the last (most specific) parallel route if multiple exist
+    return matches[matches.length - 1][1];
+  }
+
+  return null;
+}
+
+/**
+ * Detects intercepting routes in Next.js App Router
+ * Intercepting routes allow intercepting navigation to show content in a modal/overlay
+ * Patterns:
+ * - (.) - same level
+ * - (..) - one level up
+ * - (..)(..) or (...) - two levels up
+ * - (.....) - root level
+ *
+ * @param filePath - The file path to analyze
+ * @returns Intercepting route information or null
+ */
+export function detectInterceptingRoute(filePath: string): { type: 'same-level' | 'one-up' | 'two-up' | 'root'; target?: string } | null {
+  // Normalize path separators to forward slashes
+  const normalizedPath = filePath.replace(/\\/g, '/');
+
+  // Split path into segments
+  const pathSegments = normalizedPath.split('/');
+
+  for (let i = 0; i < pathSegments.length; i++) {
+    const segment = pathSegments[i];
+
+    // Root level: (....)
+    if (segment === '(....)') {
+      const target = pathSegments.slice(i + 1).join('/');
+      return {
+        type: 'root',
+        target: target || undefined
+      };
+    }
+
+    // Two levels up: (...) or (..)(..)
+    if (segment === '(...)' || segment === '(..)(..)') {
+      const target = pathSegments.slice(i + 1).join('/');
+      return {
+        type: 'two-up',
+        target: target || undefined
+      };
+    }
+
+    // One level up: (..)
+    if (segment === '(..)') {
+      const target = pathSegments.slice(i + 1).join('/');
+      return {
+        type: 'one-up',
+        target: target || undefined
+      };
+    }
+
+    // Same level: (.)
+    if (segment === '(.)') {
+      const target = pathSegments.slice(i + 1).join('/');
+      return {
+        type: 'same-level',
+        target: target || undefined
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Detects HTTP method handlers in API routes
+ * Works for both App Router (route.ts) and Pages Router (api/*.ts)
+ * Looks for exported functions: GET, POST, PUT, DELETE, PATCH, OPTIONS, HEAD
+ *
+ * @param content - The file content to analyze
+ * @returns Array of detected HTTP methods
+ */
+export function detectHTTPMethods(content: string): string[] {
+  const methods: string[] = [];
+  const httpMethods = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD'];
+
+  // Remove comments first
+  const cleanContent = content
+    .replace(/\/\/.*$/gm, '') // Remove single-line comments
+    .replace(/\/\*[\s\S]*?\*\//g, ''); // Remove multi-line comments
+
+  for (const method of httpMethods) {
+    // Pattern 1: export async function GET(...)
+    const asyncFunctionPattern = new RegExp(`export\\s+async\\s+function\\s+${method}\\s*\\(`, 'g');
+    if (asyncFunctionPattern.test(cleanContent)) {
+      methods.push(method);
+      continue;
+    }
+
+    // Pattern 2: export function GET(...)
+    const functionPattern = new RegExp(`export\\s+function\\s+${method}\\s*\\(`, 'g');
+    if (functionPattern.test(cleanContent)) {
+      methods.push(method);
+      continue;
+    }
+
+    // Pattern 3: export const GET = async (...) =>
+    const constAsyncArrowPattern = new RegExp(`export\\s+const\\s+${method}\\s*=\\s*async\\s*\\(`, 'g');
+    if (constAsyncArrowPattern.test(cleanContent)) {
+      methods.push(method);
+      continue;
+    }
+
+    // Pattern 4: export const GET = (...) =>
+    const constArrowPattern = new RegExp(`export\\s+const\\s+${method}\\s*=\\s*\\(`, 'g');
+    if (constArrowPattern.test(cleanContent)) {
+      methods.push(method);
+      continue;
+    }
+
+    // Pattern 5: export const GET = function(...)
+    const constFunctionPattern = new RegExp(`export\\s+const\\s+${method}\\s*=\\s*function\\s*\\(`, 'g');
+    if (constFunctionPattern.test(cleanContent)) {
+      methods.push(method);
+    }
+  }
+
+  return methods;
+}
+
+/**
+ * Tracks dynamic imports in a file
+ * Counts total dynamic imports and identifies which modules are dynamically imported
+ *
+ * @param content - The file content to analyze
+ * @returns Object containing count and array of dynamically imported modules
+ */
+export function trackDynamicImports(content: string): { count: number; modules: string[] } {
+  const modules: string[] = [];
+
+  // Remove comments first
+  const cleanContent = content
+    .replace(/\/\/.*$/gm, '') // Remove single-line comments
+    .replace(/\/\*[\s\S]*?\*\//g, ''); // Remove multi-line comments
+
+  // Pattern: import("path") or import('path')
+  // Matches: import("./module"), import('../utils'), import("react")
+  const dynamicImportRegex = /import\s*\(\s*(['"])([^'"]+)\1\s*\)/g;
+  let match: RegExpExecArray | null;
+
+  while ((match = dynamicImportRegex.exec(cleanContent)) !== null) {
+    const modulePath = match[2];
+    modules.push(modulePath);
+  }
+
+  return {
+    count: modules.length,
+    modules
+  };
+}
+
+/**
+ * Workspace information interface
+ */
+export interface WorkspaceInfo {
+  type: 'pnpm' | 'npm' | 'yarn' | 'lerna' | 'turborepo' | 'nx' | null;
+  packages?: string[];  // Glob patterns from config
+  resolvedPackages?: string[];  // Actual package directories
+}
+
+/**
+ * Resolves glob patterns to actual package directories
+ * Handles patterns like apps/*, libs/*, and negation patterns
+ *
+ * @param patterns - Array of glob patterns
+ * @param projectRoot - The root directory of the project
+ * @returns Array of resolved package directory paths
+ */
+async function resolveGlobPatterns(patterns: string[], projectRoot: string): Promise<string[]> {
+  const resolvedPackages = new Set<string>();
+  const negationPatterns: string[] = [];
+  const inclusionPatterns: string[] = [];
+
+  // Separate negation patterns from inclusion patterns
+  for (const pattern of patterns) {
+    if (pattern.startsWith('!')) {
+      negationPatterns.push(pattern.substring(1));
+    } else {
+      inclusionPatterns.push(pattern);
+    }
+  }
+
+  // Process inclusion patterns
+  for (const pattern of inclusionPatterns) {
+    try {
+      // Read all directories in the project root
+      const entries = await fs.readdir(projectRoot, { withFileTypes: true });
+
+      // Normalize pattern for cross-platform compatibility
+      const normalizedPattern = pattern.replace(/\\/g, '/');
+
+      // Check if pattern contains wildcards
+      if (normalizedPattern.includes('*')) {
+        // For patterns like 'apps/*' or 'packages/*'
+        const baseDir = normalizedPattern.split('/*')[0];
+        const basePath = path.join(projectRoot, baseDir);
+
+        try {
+          const subEntries = await fs.readdir(basePath, { withFileTypes: true });
+
+          for (const entry of subEntries) {
+            if (entry.isDirectory()) {
+              const fullPath = path.join(baseDir, entry.name);
+              const normalizedPath = fullPath.replace(/\\/g, '/');
+
+              // Check if this path matches the pattern
+              if (minimatch(normalizedPath, normalizedPattern)) {
+                // Check if it has a package.json
+                const packageJsonPath = path.join(projectRoot, fullPath, 'package.json');
+                try {
+                  await fs.access(packageJsonPath);
+                  resolvedPackages.add(fullPath);
+                } catch {
+                  // No package.json, skip
+                }
+              }
+            }
+          }
+        } catch {
+          // Base directory doesn't exist, skip
+        }
+      } else {
+        // Direct path without wildcards
+        const packagePath = path.join(projectRoot, pattern);
+        try {
+          const stat = await fs.stat(packagePath);
+          if (stat.isDirectory()) {
+            const packageJsonPath = path.join(packagePath, 'package.json');
+            try {
+              await fs.access(packageJsonPath);
+              resolvedPackages.add(pattern.replace(/\\/g, '/'));
+            } catch {
+              // No package.json, skip
+            }
+          }
+        } catch {
+          // Path doesn't exist, skip
+        }
+      }
+    } catch (error) {
+      console.error(`Error resolving pattern ${pattern}:`, error);
+    }
+  }
+
+  // Filter out packages matching negation patterns
+  const filteredPackages = Array.from(resolvedPackages).filter(pkg => {
+    const normalizedPkg = pkg.replace(/\\/g, '/');
+    return !negationPatterns.some(negPattern => minimatch(normalizedPkg, negPattern));
+  });
+
+  return filteredPackages.sort();
+}
+
+/**
+ * Detects monorepo workspace configuration
+ * Checks for pnpm, npm/yarn workspaces, Lerna, Turborepo, and Nx
+ * Resolves glob patterns to actual package directories
+ *
+ * @param projectRoot - The root directory of the project
+ * @returns Workspace information including type, patterns, and resolved packages
+ */
+export async function detectWorkspace(projectRoot: string): Promise<WorkspaceInfo> {
+  try {
+    // Check for pnpm-workspace.yaml
+    const pnpmWorkspacePath = path.join(projectRoot, 'pnpm-workspace.yaml');
+    try {
+      const pnpmContent = await fs.readFile(pnpmWorkspacePath, 'utf-8');
+      // Parse YAML manually for packages array
+      const packagesMatch = pnpmContent.match(/packages:\s*\n((?:\s+-\s+.+\n?)+)/);
+      if (packagesMatch) {
+        const packages = packagesMatch[1]
+          .split('\n')
+          .map(line => line.trim())
+          .filter(line => line.startsWith('-'))
+          .map(line => line.substring(1).trim().replace(/['"]/g, ''));
+        const resolvedPackages = await resolveGlobPatterns(packages, projectRoot);
+        return { type: 'pnpm', packages, resolvedPackages };
+      }
+      return { type: 'pnpm', packages: [], resolvedPackages: [] };
+    } catch {
+      // pnpm-workspace.yaml not found, continue
+    }
+
+    // Check for npm/yarn workspaces in package.json
+    const packageJsonPath = path.join(projectRoot, 'package.json');
+    try {
+      const packageContent = await fs.readFile(packageJsonPath, 'utf-8');
+      const packageJson = JSON.parse(packageContent);
+
+      if (packageJson.workspaces) {
+        const packages = Array.isArray(packageJson.workspaces)
+          ? packageJson.workspaces
+          : packageJson.workspaces.packages || [];
+
+        // Determine if it's npm or yarn based on lock file
+        const resolvedPackages = await resolveGlobPatterns(packages, projectRoot);
+
+        // Determine if it's npm or yarn based on lock file
+        try {
+          await fs.access(path.join(projectRoot, 'yarn.lock'));
+          return { type: 'yarn', packages, resolvedPackages };
+        } catch {
+          return { type: 'npm', packages, resolvedPackages };
+        }
+      }
+    } catch {
+      // package.json not found or invalid, continue
+    }
+
+    // Check for lerna.json
+    const lernaPath = path.join(projectRoot, 'lerna.json');
+    try {
+      const lernaContent = await fs.readFile(lernaPath, 'utf-8');
+      const lernaJson = JSON.parse(lernaContent);
+      const packages = lernaJson.packages || ['packages/*'];
+      const resolvedPackages = await resolveGlobPatterns(packages, projectRoot);
+      return { type: 'lerna', packages, resolvedPackages };
+    } catch {
+      // lerna.json not found, continue
+    }
+
+    // Check for turbo.json
+    const turboPath = path.join(projectRoot, 'turbo.json');
+    try {
+      await fs.access(turboPath);
+      // Turborepo doesn't define packages in turbo.json, check package.json workspaces
+      try {
+        const packageContent = await fs.readFile(packageJsonPath, 'utf-8');
+        const packageJson = JSON.parse(packageContent);
+        const packages = Array.isArray(packageJson.workspaces)
+          ? packageJson.workspaces
+          : packageJson.workspaces?.packages || [];
+        const resolvedPackages = await resolveGlobPatterns(packages, projectRoot);
+        return { type: 'turborepo', packages, resolvedPackages };
+      } catch {
+        return { type: 'turborepo', packages: [], resolvedPackages: [] };
+      }
+    } catch {
+      // turbo.json not found, continue
+    }
+
+    // Check for nx.json
+    const nxPath = path.join(projectRoot, 'nx.json');
+    try {
+      await fs.access(nxPath);
+      // Nx uses workspace.json or project.json files
+      try {
+        const workspacePath = path.join(projectRoot, 'workspace.json');
+        const workspaceContent = await fs.readFile(workspacePath, 'utf-8');
+        const workspaceJson = JSON.parse(workspaceContent);
+        const packages = Object.keys(workspaceJson.projects || {});
+        // Nx packages are already resolved paths, not glob patterns
+        return { type: 'nx', packages, resolvedPackages: packages };
+      } catch {
+        return { type: 'nx', packages: [], resolvedPackages: [] };
+      }
+    } catch {
+      // nx.json not found
+    }
+
+    return { type: null };
+  } catch (error) {
+    console.error('Error detecting workspace:', error);
+    return { type: null };
+  }
+}
+
+/**
+ * Tracks environment variable usage in file content
+ * Detects process.env.VARIABLE_NAME patterns including destructuring
+ *
+ * @param content - The file content to analyze
+ * @returns Object containing array of variable names and total count
+ */
+export function trackEnvironmentVariables(content: string): { variables: string[]; count: number } {
+  const variables = new Set<string>();
+
+  // Remove comments first
+  const cleanContent = content
+    .replace(/\/\/.*$/gm, '') // Remove single-line comments
+    .replace(/\/\*[\s\S]*?\*\//g, ''); // Remove multi-line comments
+
+  // Pattern 1: process.env.VARIABLE_NAME
+  const dotNotationRegex = /process\.env\.([A-Z_][A-Z0-9_]*)/g;
+  let match: RegExpExecArray | null;
+  while ((match = dotNotationRegex.exec(cleanContent)) !== null) {
+    variables.add(match[1]);
+  }
+
+  // Pattern 2: process.env['VARIABLE_NAME'] or process.env["VARIABLE_NAME"]
+  const bracketNotationRegex = /process\.env\[(['"])([A-Z_][A-Z0-9_]*)\1\]/g;
+  while ((match = bracketNotationRegex.exec(cleanContent)) !== null) {
+    variables.add(match[2]);
+  }
+
+  // Pattern 3: Destructuring - const { VAR1, VAR2 } = process.env
+  const destructuringRegex = /const\s*\{\s*([^}]+)\s*\}\s*=\s*process\.env/g;
+  while ((match = destructuringRegex.exec(cleanContent)) !== null) {
+    const varsString = match[1];
+    // Split by comma and extract variable names
+    const vars = varsString.split(',').map(v => {
+      // Handle renaming: VAR1 as var1 -> VAR1
+      const parts = v.trim().split(/\s+as\s+/);
+      return parts[0].trim();
+    }).filter(v => /^[A-Z_][A-Z0-9_]*$/.test(v));
+
+    vars.forEach(v => variables.add(v));
+  }
+
+  const variableArray = Array.from(variables);
+  return {
+    variables: variableArray,
+    count: variableArray.length
+  };
+}
+
+/**
+ * Detects middleware patterns across different frameworks
+ * Supports Next.js, Express, and NestJS middleware detection
+ *
+ * @param content - The file content to analyze
+ * @param filePath - The file path for context (to detect middleware.ts files)
+ * @returns Middleware information including type and array of middleware names
+ */
+export function detectMiddleware(content: string, filePath: string): { type: 'nextjs' | 'express' | 'nestjs' | null; middlewares: string[] } {
+  const middlewares: string[] = [];
+
+  // Remove comments first
+  const cleanContent = content
+    .replace(/\/\/.*$/gm, '') // Remove single-line comments
+    .replace(/\/\*[\s\S]*?\*\//g, ''); // Remove multi-line comments
+
+  // Check for Next.js middleware
+  const basename = path.basename(filePath);
+  if (basename === 'middleware.ts' || basename === 'middleware.js') {
+    // Next.js middleware file
+    // Look for exported middleware function or config
+    if (/export\s+(?:async\s+)?function\s+middleware/.test(cleanContent)) {
+      middlewares.push('middleware');
+    }
+    if (/export\s+const\s+config/.test(cleanContent)) {
+      middlewares.push('config');
+    }
+    if (middlewares.length > 0) {
+      return { type: 'nextjs', middlewares };
+    }
+  }
+
+  // Check for NestJS middleware decorators
+  const nestjsMiddlewarePatterns = [
+    { pattern: /@UseGuards\s*\(\s*([^)]+)\s*\)/g, type: 'guard' },
+    { pattern: /@UseInterceptors\s*\(\s*([^)]+)\s*\)/g, type: 'interceptor' },
+    { pattern: /@UsePipes\s*\(\s*([^)]+)\s*\)/g, type: 'pipe' },
+    { pattern: /@UseFilters\s*\(\s*([^)]+)\s*\)/g, type: 'filter' },
+  ];
+
+  let hasNestJsMiddleware = false;
+  for (const { pattern, type } of nestjsMiddlewarePatterns) {
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(cleanContent)) !== null) {
+      const args = match[1].trim();
+      // Extract class names from arguments
+      const classNames = args.split(',').map(arg => {
+        const trimmed = arg.trim();
+        // Handle new ClassName() or just ClassName
+        const classMatch = trimmed.match(/(?:new\s+)?(\w+)/);
+        return classMatch ? classMatch[1] : trimmed;
+      }).filter(name => name && name !== 'new');
+
+      classNames.forEach(name => {
+        middlewares.push(`${type}:${name}`);
+      });
+      hasNestJsMiddleware = true;
+    }
+  }
+
+  if (hasNestJsMiddleware) {
+    return { type: 'nestjs', middlewares };
+  }
+
+  // Check for Express middleware
+  const expressMiddlewarePatterns = [
+    /(?:app|router)\.use\s*\(\s*([^)]+)\s*\)/g,
+  ];
+
+  let hasExpressMiddleware = false;
+  for (const pattern of expressMiddlewarePatterns) {
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(cleanContent)) !== null) {
+      const args = match[1].trim();
+      // Try to extract middleware function names
+      // Handle: app.use(express.json()), app.use(cors()), app.use('/path', middleware)
+      const middlewareMatch = args.match(/(\w+)(?:\s*\(|\s*,|\s*$)/);
+      if (middlewareMatch) {
+        const name = middlewareMatch[1];
+        // Filter out common non-middleware identifiers
+        if (name !== 'function' && name !== 'async' && !name.startsWith('/')) {
+          middlewares.push(name);
+          hasExpressMiddleware = true;
+        }
+      }
+    }
+  }
+
+  if (hasExpressMiddleware) {
+    return { type: 'express', middlewares: [...new Set(middlewares)] };
+  }
+
+  return { type: null, middlewares: [] };
+}
+
+/**
+ * Identifies which monorepo package a file belongs to
+ * Takes a file path and workspace info, determines which package the file belongs to
+ *
+ * @param filePath - The file path relative to project root
+ * @param workspace - Workspace information with resolved packages
+ * @returns The package name/path or null if not in a package
+ */
+export function identifyPackage(
+  filePath: string,
+  workspace: WorkspaceInfo | undefined
+): string | null {
+  if (!workspace || !workspace.resolvedPackages || workspace.resolvedPackages.length === 0) {
+    return null;
+  }
+
+  // Normalize file path for cross-platform compatibility
+  const normalizedFilePath = filePath.replace(/\\/g, '/');
+
+  // Find the package that contains this file
+  // Sort packages by length (descending) to match most specific package first
+  const sortedPackages = [...workspace.resolvedPackages].sort((a, b) => b.length - a.length);
+
+  for (const pkg of sortedPackages) {
+    const normalizedPkg = pkg.replace(/\\/g, '/');
+
+    // Check if file path starts with package path
+    if (normalizedFilePath.startsWith(normalizedPkg + '/') || normalizedFilePath.startsWith(normalizedPkg + '\\')) {
+      return pkg;
+    }
+  }
+
+  return null;
 }
 
 /**
@@ -598,11 +1451,28 @@ export async function analyzeProject(
   const pathMappings = parsePathMappings(tsConfig, projectRoot);
   console.log('================================\n');
 
+  console.log('\n=== Workspace Detection ===');
+  const workspaceInfo = await detectWorkspace(projectRoot);
+  if (workspaceInfo.type) {
+    console.log(`✓ Detected ${workspaceInfo.type} workspace`);
+    if (workspaceInfo.packages) {
+      console.log(`  Packages (patterns): ${workspaceInfo.packages.join(', ')}`);
+    }
+    if (workspaceInfo.resolvedPackages && workspaceInfo.resolvedPackages.length > 0) {
+      console.log(`  Resolved packages (${workspaceInfo.resolvedPackages.length}): ${workspaceInfo.resolvedPackages.join(', ')}`);
+    }
+  } else {
+    console.log('  No monorepo workspace detected');
+  }
+  console.log('===========================\n');
+
   const files = await scanDirectory(projectRoot, projectRoot, [], options);
   const fileInfos: FileInfo[] = [];
 
   // Create a Set of scanned files for fast lookup
   const scannedFilesSet = new Set(files);
+
+  const fileImporters = new Map<string, Set<string>>();
 
   // First pass: collect all file info
   for (const filePath of files) {
@@ -645,8 +1515,53 @@ export async function analyzeProject(
 
     const { fileType, nextjsType } = analyzeFileType(filePath);
 
-    const fileInfo = {
-      path: path.relative(projectRoot, filePath),
+    // Run existing detection functions
+    const componentType = detectReactComponentType(content);
+    const serverActions = detectServerActions(content);
+    const nodeFramework = detectNodeFramework(content);
+    const moduleSystem = detectModuleSystem(content);
+
+    //Run Next.js routing detection functions on file path
+    const relativePath = path.relative(projectRoot, filePath);
+    const routeGroup = detectRouteGroup(relativePath);
+    const dynamicSegments = detectDynamicSegments(relativePath);
+    const parallelRoute = detectParallelRoute(relativePath);
+    const interceptingRoute = detectInterceptingRoute(relativePath);
+
+    // Detect HTTP methods for API routes and route handlers
+    let httpMethods: string[] | undefined;
+    if (nextjsType === 'route' || nextjsType === 'api') {
+      httpMethods = detectHTTPMethods(content);
+      if (httpMethods.length === 0) {
+        httpMethods = undefined;
+      }
+    }
+
+    // Track dynamic imports
+    const dynamicImportsData = trackDynamicImports(content);
+    const dynamicImports = dynamicImportsData.count > 0 ? dynamicImportsData : undefined;
+
+    // Track environment variables
+    const envVarsData = trackEnvironmentVariables(content);
+    const environmentVariables = envVarsData.count > 0 ? envVarsData : undefined;
+
+    // Detect middleware
+    const middlewareData = detectMiddleware(content, filePath);
+    const middleware = middlewareData.type ? middlewareData : undefined;
+
+    // Track importers for shared library detection
+    for (const importedFile of resolvedImports) {
+      if (!fileImporters.has(importedFile)) {
+        fileImporters.set(importedFile, new Set());
+      }
+      fileImporters.get(importedFile)!.add(relativePath);
+    }
+
+    // Identify which package this file belongs to
+    const packageName = identifyPackage(relativePath, workspaceInfo.type ? workspaceInfo : undefined);
+
+    const fileInfo: FileInfo = {
+      path: relativePath,
       size: stats.size,
       lines,
       imports: [...new Set(resolvedImports)], // Remove duplicates
@@ -655,9 +1570,42 @@ export async function analyzeProject(
       importUsage,
       fileType,
       nextjsType,
-    }
+      // Add existing optional fields only if they have values
+      ...(componentType && { componentType }),
+      ...(serverActions.length > 0 && { serverActions }),
+      ...(nodeFramework && { nodeFramework }),
+      ...(moduleSystem && { moduleSystem }),
+      // Add Next.js routing fields only if they have values
+      ...(routeGroup && { routeGroup }),
+      ...(dynamicSegments.length > 0 && { dynamicSegments }),
+      ...(parallelRoute && { parallelRoute }),
+      ...(interceptingRoute && { interceptingRoute }),
+      ...(httpMethods && { httpMethods }),
+      ...(dynamicImports && { dynamicImports }),
+      // Add monorepo and configuration detection fields
+      ...(workspaceInfo.type && {
+        workspace: {
+          type: workspaceInfo.type,
+          packages: workspaceInfo.packages,
+          resolvedPackages: workspaceInfo.resolvedPackages
+        }
+      }),
+      ...(packageName && { package: packageName }),
+      ...(environmentVariables && { environmentVariables }),
+      ...(middleware && middleware.type && { middleware: { type: middleware.type, middlewares: middleware.middlewares } }),
+    };
 
     fileInfos.push(fileInfo);
+  }
+
+  // Second pass - detect shared libraries
+  // A file is considered shared if it's imported by 2 or more other files
+  for (const fileInfo of fileInfos) {
+    const importers = fileImporters.get(fileInfo.path);
+    if (importers && importers.size >= 2) {
+      fileInfo.isSharedLibrary = true;
+      fileInfo.importedByPackages = Array.from(importers);
+    }
   }
 
   return fileInfos;

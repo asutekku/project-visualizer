@@ -7,6 +7,8 @@ export interface GraphState {
   colorScheme: ColorScheme;
   testsHidden: boolean;
   externalNodesHidden: boolean;
+  backendOnlyMode: boolean;
+  apiRoutesOnlyMode: boolean;
   orphansHighlighted: boolean;
   circularDepsHighlighted: boolean;
   lineCountThresholdEnabled: boolean;
@@ -19,6 +21,7 @@ export interface GraphState {
   circularDepsPanelVisible: boolean;
   externalDepsPanelVisible: boolean;
   nodeSizeMode: NodeSizeMode;
+  selectedPackage: string | null;
 }
 
 export interface ControlPanelProps {

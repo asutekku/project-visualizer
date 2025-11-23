@@ -43,7 +43,19 @@ export interface GraphNode {
   isExternal: boolean;
   fileType: FileType;
   nextjsType?: NextjsType;
+  componentType?: 'client' | 'server' | 'shared';
+  serverActions?: string[];
+  nodeFramework?: 'express' | 'nestjs' | 'fastify';
+  moduleSystem?: 'commonjs' | 'esm' | 'mixed';
   externalDependencies: string[];
+  routeGroup?: string;
+  dynamicSegments?: Array<{ name: string; type: 'single' | 'catch-all' | 'optional-catch-all' }>;
+  parallelRoute?: string;
+  interceptingRoute?: { type: 'same-level' | 'one-up' | 'two-up' | 'root'; target?: string };
+  httpMethods?: string[];
+  dynamicImports?: { count: number; modules: string[] };
+  package?: string;
+  workspace?: { type: string; packages?: string[]; resolvedPackages?: string[] };
 }
 
 export interface GraphEdge {

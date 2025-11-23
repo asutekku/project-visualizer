@@ -26,6 +26,14 @@ export const COLOR_SCHEMES = {
     api: '#3498db',
     'app-special': '#1abc9c',
     'pages-special': '#16a085'
+  },
+  metadata: {
+    'client-component': '#60a5fa',
+    'server-component': '#2563eb',
+    'server-action': '#f97316',
+    express: '#22c55e',
+    nestjs: '#ef4444',
+    fastify: '#6b7280'
   }
 } as const;
 
@@ -76,10 +84,22 @@ export function getNextjsTypeLabel(nextjsType: NextjsType): string {
 
 export function getLegendItems(colorScheme: ColorScheme) {
   if (colorScheme === 'nextjs') {
-    return Object.entries(COLOR_SCHEMES.nextjs).map(([type, color]) => ({
+    const nextjsItems = Object.entries(COLOR_SCHEMES.nextjs).map(([type, color]) => ({
       label: getNextjsTypeLabel(type as NextjsType),
       color
     }));
+    
+    // Add metadata colors for Next.js scheme
+    const metadataItems = [
+      { label: 'Client Component', color: COLOR_SCHEMES.metadata['client-component'] },
+      { label: 'Server Component', color: COLOR_SCHEMES.metadata['server-component'] },
+      { label: 'Server Action', color: COLOR_SCHEMES.metadata['server-action'] },
+      { label: 'Express', color: COLOR_SCHEMES.metadata.express },
+      { label: 'NestJS', color: COLOR_SCHEMES.metadata.nestjs },
+      { label: 'Fastify', color: COLOR_SCHEMES.metadata.fastify }
+    ];
+    
+    return [...nextjsItems, ...metadataItems];
   }
   
   return Object.entries(COLOR_SCHEMES.default).map(([type, color]) => ({

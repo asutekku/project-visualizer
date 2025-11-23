@@ -35,6 +35,37 @@ export const LegendPanel: React.FC<LegendPanelProps> = ({
           </div>
         ))}
       </div>
+
+      {colorScheme === 'nextjs' && (
+        <>
+          <div className={styles.divider} />
+          <div className={styles.routingSection}>
+            <h4 className={styles.routingSectionTitle}>Routing Features</h4>
+            <div className={styles.routingItems}>
+              <div className={styles.routingItem}>
+                <span className={styles.routingSymbol}>(group)</span>
+                <span className={styles.routingLabel}>Route Group</span>
+              </div>
+              <div className={styles.routingItem}>
+                <span className={styles.routingSymbol}>[slug]</span>
+                <span className={styles.routingLabel}>Dynamic Route</span>
+              </div>
+              <div className={styles.routingItem}>
+                <span className={styles.routingSymbol}>@slot</span>
+                <span className={styles.routingLabel}>Parallel Route</span>
+              </div>
+              <div className={styles.routingItem}>
+                <span className={styles.routingSymbol}>(..)</span>
+                <span className={styles.routingLabel}>Intercepting Route</span>
+              </div>
+              <div className={styles.routingItem}>
+                <span className={styles.routingSymbol}>🟢 GET</span>
+                <span className={styles.routingLabel}>API Route Method</span>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </Panel>
   );
 };

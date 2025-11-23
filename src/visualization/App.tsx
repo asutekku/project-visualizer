@@ -51,6 +51,8 @@ export const App: React.FC = () => {
     colorScheme: initialColorScheme as ColorScheme,
     testsHidden: false,
     externalNodesHidden: false,
+    backendOnlyMode: false,
+    apiRoutesOnlyMode: false,
     orphansHighlighted: false,
     circularDepsHighlighted: false,
     lineCountThresholdEnabled: false,
@@ -62,7 +64,8 @@ export const App: React.FC = () => {
     legendVisible: false,
     circularDepsPanelVisible: false,
     externalDepsPanelVisible: false,
-    nodeSizeMode: 'default'
+    nodeSizeMode: 'default',
+    selectedPackage: null
   });
 
   const updateState = (updates: Partial<GraphState>) => {

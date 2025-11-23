@@ -33,7 +33,19 @@ export interface GraphData {
     isExternal: boolean;
     fileType: 'typescript' | 'javascript' | 'typescript-react' | 'javascript-react' | 'test' | 'types' | 'style' | 'config' | 'asset' | 'external';
     nextjsType?: 'page' | 'layout' | 'template' | 'loading' | 'error' | 'not-found' | 'route' | 'middleware' | 'config' | 'api' | 'app-special' | 'pages-special';
+    componentType?: 'client' | 'server' | 'shared';
+    serverActions?: string[];
+    nodeFramework?: 'express' | 'nestjs' | 'fastify';
+    moduleSystem?: 'commonjs' | 'esm' | 'mixed';
     externalDependencies: string[];
+    routeGroup?: string;
+    dynamicSegments?: Array<{ name: string; type: 'single' | 'catch-all' | 'optional-catch-all' }>;
+    parallelRoute?: string;
+    interceptingRoute?: { type: 'same-level' | 'one-up' | 'two-up' | 'root'; target?: string };
+    httpMethods?: string[];
+    dynamicImports?: { count: number; modules: string[] };
+    package?: string;
+    workspace?: { type: string; packages?: string[]; resolvedPackages?: string[] };
   }>;
   edges: Array<{
     id: string;
@@ -128,10 +140,39 @@ function getDefaultColor(fileType: FileInfo['fileType']): string {
 }
 
 /**
- * Gets color based on Next.js file type
+ * Gets color based on Next.js file type, component type, server actions, and Node.js framework
+ * Priority order:
+ * 1. Server Actions (if present)
+ * 2. Node.js framework (if detected)
+ * 3. Next.js file type (existing logic)
+ * 4. Component type (client/server)
+ * 5. Default file type colors
  */
-function getNextjsColor(fileType: FileInfo['fileType'], nextjsType?: FileInfo['nextjsType']): string {
-  // Next.js special files get priority colors
+function getNextjsColor(
+  fileType: FileInfo['fileType'],
+  nextjsType?: FileInfo['nextjsType'],
+  componentType?: 'client' | 'server' | 'shared',
+  serverActions?: string[],
+  nodeFramework?: 'express' | 'nestjs' | 'fastify'
+): string {
+  // Priority 1: Server Actions (highest priority - action-oriented)
+  if (serverActions && serverActions.length > 0) {
+    return '#f97316'; // Orange - Server actions
+  }
+  
+  // Priority 2: Node.js framework detection
+  if (nodeFramework) {
+    switch (nodeFramework) {
+      case 'express':
+        return '#22c55e'; // Green - Express.js
+      case 'nestjs':
+        return '#ef4444'; // Red - NestJS
+      case 'fastify':
+        return '#6b7280'; // Dark gray - Fastify
+    }
+  }
+  
+  // Priority 3: Next.js special files get priority colors
   if (nextjsType) {
     switch (nextjsType) {
       case 'page':
@@ -163,7 +204,20 @@ function getNextjsColor(fileType: FileInfo['fileType'], nextjsType?: FileInfo['n
     }
   }
   
-  // Fall back to file type colors with Next.js adjustments
+  // Priority 4: Component type (client/server)
+  if (componentType) {
+    switch (componentType) {
+      case 'client':
+        return '#60a5fa'; // Light blue - Client components
+      case 'server':
+        return '#2563eb'; // Darker blue - Server components
+      case 'shared':
+        // Fall through to default file type colors
+        break;
+    }
+  }
+  
+  // Priority 5: Fall back to file type colors with Next.js adjustments
   switch (fileType) {
     case 'typescript':
       return '#2563eb'; // Blue - Regular TS files
@@ -193,9 +247,16 @@ function getNextjsColor(fileType: FileInfo['fileType'], nextjsType?: FileInfo['n
 /**
  * Gets color based on file type and color scheme
  */
-function getFileTypeColor(fileType: FileInfo['fileType'], nextjsType?: FileInfo['nextjsType'], scheme: ColorScheme = 'default'): string {
+function getFileTypeColor(
+  fileType: FileInfo['fileType'],
+  nextjsType?: FileInfo['nextjsType'],
+  scheme: ColorScheme = 'default',
+  componentType?: 'client' | 'server' | 'shared',
+  serverActions?: string[],
+  nodeFramework?: 'express' | 'nestjs' | 'fastify'
+): string {
   if (scheme === 'nextjs') {
-    return getNextjsColor(fileType, nextjsType);
+    return getNextjsColor(fileType, nextjsType, componentType, serverActions, nodeFramework);
   }
   return getDefaultColor(fileType);
 }
@@ -335,7 +396,14 @@ export function buildGraph(
   for (const file of files) {
     // Use smart clustering instead of simple directory-based clustering
     const cluster = getSmartCluster(file.path, file, projectType, config, densityMap);
-    const color = getFileTypeColor(file.fileType, file.nextjsType, colorScheme);
+    const color = getFileTypeColor(
+      file.fileType,
+      file.nextjsType,
+      colorScheme,
+      file.componentType,
+      file.serverActions,
+      file.nodeFramework
+    );
     
     // Calculate node size based on multiple factors
     // 1. File size (lines of code)
@@ -378,7 +446,19 @@ export function buildGraph(
       isExternal: false,
       fileType: file.fileType,
       nextjsType: file.nextjsType,
+      componentType: file.componentType,
+      serverActions: file.serverActions,
+      nodeFramework: file.nodeFramework,
+      moduleSystem: file.moduleSystem,
       externalDependencies: file.externalImports,
+      routeGroup: file.routeGroup,
+      dynamicSegments: file.dynamicSegments,
+      parallelRoute: file.parallelRoute,
+      interceptingRoute: file.interceptingRoute,
+      httpMethods: file.httpMethods,
+      dynamicImports: file.dynamicImports,
+      package: file.package,
+      workspace: file.workspace,
     });
   }
   

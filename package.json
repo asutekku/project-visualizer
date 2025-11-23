@@ -11,7 +11,7 @@
     "build:viz": "vite build",
     "build:all": "npm run build && npm run build:viz",
     "dev:viz": "vite",
-    "start": "node dist/cli.js",
+    "visualize": "node dist/cli.js",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "test:watch": "node --experimental-vm-modules node_modules/jest/bin/jest.js --watch",
     "test:coverage": "node --experimental-vm-modules node_modules/jest/bin/jest.js --coverage"
@@ -32,6 +32,7 @@
     "graphology-layout-forceatlas2": "^0.10.1",
     "graphology-types": "^0.24.8",
     "jest": "^30.2.0",
+    "minimatch": "^10.1.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-sigma": "^1.2.35",
