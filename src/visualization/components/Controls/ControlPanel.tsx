@@ -53,6 +53,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             icon="🧪"
             onClick={() => handleToggle('testsHidden')}
             size="small"
+            tooltip="Hide test files from the visualization"
           />
           <ToggleButton
             active={state.externalNodesHidden}
@@ -60,6 +61,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             icon="📦"
             onClick={() => handleToggle('externalNodesHidden')}
             size="small"
+            tooltip="Hide external dependencies (node_modules) from the visualization"
           />
         </div>
       </div>
@@ -73,6 +75,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             icon="🏝️"
             onClick={() => handleToggle('orphansHighlighted')}
             size="small"
+            tooltip="Highlight orphan files - files that are not imported by any other file in the project"
           />
           <ToggleButton
             active={state.circularDepsHighlighted}
@@ -80,6 +83,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             icon="🔄"
             onClick={() => handleToggle('circularDepsHighlighted')}
             size="small"
+            tooltip="Highlight circular dependencies - files that form a loop where A imports B, B imports C, and C imports A"
           />
         </div>
         
@@ -94,6 +98,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             min={10}
             max={1000}
             step={10}
+            tooltip="Highlight files with line count greater than or equal to the threshold value"
           />
           <ThresholdInput
             label="Dependencies"
@@ -105,6 +110,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             min={1}
             max={100}
             step={1}
+            tooltip="Highlight files with total dependencies (imports + importers) greater than or equal to the threshold value"
           />
         </div>
       </div>
@@ -118,6 +124,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             icon="📊"
             onClick={() => handleToggle('legendVisible')}
             size="small"
+            tooltip="Show/hide the legend panel explaining node colors and sizes"
           />
           <ToggleButton
             active={state.circularDepsPanelVisible}
@@ -125,6 +132,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             icon="🔄"
             onClick={() => handleToggle('circularDepsPanelVisible')}
             size="small"
+            tooltip="Show/hide the circular dependencies panel listing all detected circular import chains"
           />
           <ToggleButton
             active={state.externalDepsPanelVisible}
@@ -132,6 +140,7 @@ export const ControlPanel: React.FC<ControlPanelProps> = ({
             icon="📦"
             onClick={() => handleToggle('externalDepsPanelVisible')}
             size="small"
+            tooltip="Show/hide the external dependencies panel listing all npm packages and external imports"
           />
         </div>
       </div>

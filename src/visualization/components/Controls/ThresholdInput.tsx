@@ -1,4 +1,5 @@
 import React from 'react';
+import { Tooltip } from '../UI/Tooltip';
 import styles from './ThresholdInput.module.css';
 
 interface ThresholdInputProps {
@@ -11,6 +12,7 @@ interface ThresholdInputProps {
   max?: number;
   step?: number;
   icon?: string;
+  tooltip?: string;
 }
 
 export const ThresholdInput: React.FC<ThresholdInputProps> = ({
@@ -22,7 +24,8 @@ export const ThresholdInput: React.FC<ThresholdInputProps> = ({
   min = 0,
   max = 1000,
   step = 1,
-  icon
+  icon,
+  tooltip
 }) => {
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const newValue = parseInt(e.target.value, 10);
@@ -36,7 +39,7 @@ export const ThresholdInput: React.FC<ThresholdInputProps> = ({
     enabled ? styles.active : ''
   ].filter(Boolean).join(' ');
 
-  return (
+  const content = (
     <div className={containerClasses}>
       <button
         type="button"
@@ -73,4 +76,10 @@ export const ThresholdInput: React.FC<ThresholdInputProps> = ({
       )}
     </div>
   );
+
+  if (tooltip) {
+    return <Tooltip content={tooltip}>{content}</Tooltip>;
+  }
+
+  return content;
 };
