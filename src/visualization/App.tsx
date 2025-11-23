@@ -109,6 +109,7 @@ export const App: React.FC = () => {
         visible={state.legendVisible}
         onClose={() => updateState({ legendVisible: false })}
         colorScheme={state.colorScheme}
+        nodes={graphData.nodes}
       />
 
       <CircularDepsPanel

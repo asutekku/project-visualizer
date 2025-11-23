@@ -1,4 +1,4 @@
-export type ColorScheme = 'default' | 'nextjs';
+export type ColorScheme = 'default' | 'nextjs' | 'framework' | 'architecture' | 'module-system' | 'monorepo' | 'test-coverage';
 
 export type FileType = 
   | 'typescript' 

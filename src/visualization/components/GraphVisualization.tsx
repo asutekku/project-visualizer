@@ -410,7 +410,7 @@ export const GraphVisualization: React.FC<GraphVisualizationProps> = ({
     }
     
     // Default: use color based on current color scheme
-    res.color = getNodeColor(data.fileType, currentState.colorScheme, data.nextjsType);
+    res.color = getNodeColor(data, currentState.colorScheme, graphData.nodes);
     res.zIndex = 0;
     return res;
   }, []); // NO dependencies - completely stable!

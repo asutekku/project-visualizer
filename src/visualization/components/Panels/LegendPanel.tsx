@@ -1,6 +1,6 @@
 import React from 'react';
 import { Panel } from '../UI/Panel';
-import { ColorScheme } from '../../types/graph';
+import { ColorScheme, GraphNode } from '../../types/graph';
 import { getLegendItems } from '../../utils/colorSchemes';
 import styles from './LegendPanel.module.css';
 
@@ -8,14 +8,16 @@ export interface LegendPanelProps {
   visible: boolean;
   onClose: () => void;
   colorScheme: ColorScheme;
+  nodes?: GraphNode[];
 }
 
 export const LegendPanel: React.FC<LegendPanelProps> = ({
   visible,
   onClose,
-  colorScheme
+  colorScheme,
+  nodes
 }) => {
-  const legendItems = getLegendItems(colorScheme);
+  const legendItems = getLegendItems(colorScheme, nodes);
 
   return (
     <Panel

@@ -36,6 +36,36 @@
   letter-spacing: 0.05em;
   color: #9ca3af;
   margin: 0 0 0.75rem 0;
+  cursor: pointer;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  transition: color 0.2s ease;
+}
+
+.sectionTitle:hover {
+  color: #d1d5db;
+}
+
+.collapseIcon {
+  font-size: 0.65rem;
+  display: inline-block;
+  transition: transform 0.2s ease;
+  color: #6b7280;
+}
+
+.sectionContent {
+  max-height: 1000px;
+  overflow: hidden;
+  transition: max-height 0.3s ease, opacity 0.3s ease, margin-top 0.3s ease;
+  opacity: 1;
+}
+
+.sectionContent.collapsed {
+  max-height: 0;
+  opacity: 0;
+  margin-top: -0.75rem;
 }
 
 .buttonGroup {

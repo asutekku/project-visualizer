@@ -10,7 +10,12 @@ export interface ColorSchemeSelectorProps {
 
 const COLOR_SCHEME_OPTIONS: SelectOption[] = [
   { value: 'default', label: 'Default Colors' },
-  { value: 'nextjs', label: 'Next.js Colors' }
+  { value: 'nextjs', label: 'Next.js Colors' },
+  { value: 'framework', label: 'Framework Colors' },
+  { value: 'architecture', label: 'Architecture Colors' },
+  { value: 'module-system', label: 'Module System Colors' },
+  { value: 'monorepo', label: 'Monorepo Colors' },
+  { value: 'test-coverage', label: 'Test Coverage Colors' }
 ];
 
 export const ColorSchemeSelector: React.FC<ColorSchemeSelectorProps> = ({
